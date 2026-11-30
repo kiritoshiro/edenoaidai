@@ -206,6 +206,11 @@
                             <span class="song-audio__time">{{ formatMediaTime(audioCurrentTime) }}</span>
                             <span class="song-audio__time">{{ formatMediaTime(audioDuration) }}</span>
                         </div>
+                        <!-- What is being sung now, also here when the lyrics are scrolled away below -->
+                        <p v-if="lyricSync && currentSectionName" class="song-audio__sung">
+                            <strong>{{ currentSectionName }}</strong>
+                            <span v-if="sungLineText"> · {{ sungLineText }}</span>
+                        </p>
                     </div>
                     <div
                         ref="volumeControl"
@@ -319,6 +324,7 @@
                 </button>
                 <div class="song-mini-player__info">
                     <strong>{{ song.songId }} · {{ currentSectionName || song.title }}</strong>
+                    <span v-if="sungLineText" class="song-mini-player__words">{{ sungLineText }}</span>
                     <input
                         type="range"
                         min="0"
@@ -1439,6 +1445,13 @@ export default {
                 entry => time >= entry.start && time < entry.end,
             );
             return section?.name || '';
+        },
+        // The words being sung now, shown in the mini player
+        sungLineText() {
+            const sung = this.sungLine;
+            if (!sung) return '';
+            const text = this.readingBlocks[sung.block]?.text || '';
+            return (text.split('\n')[sung.line] || '').trim();
         },
         sheetSyncStatus() {
             if (this.lyricSync?.sheet) return 'Sinchronizuojama natose';
@@ -4676,6 +4689,33 @@ body.light .zone{color:rgba(46,32,13,.72)}
         }
     }
 
+    &__words {
+        overflow: hidden;
+        color: var(--app-muted);
+        font-size: 13px;
+        font-style: italic;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+}
+
+.song-audio__sung {
+    margin: 6px 0 0;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--app-muted);
+    font-size: 14px;
+    font-style: italic;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+
+    strong {
+        color: var(--app-accent-strong);
+        font-style: normal;
+    }
+}
+
+.song-mini-player {
     &__time {
         color: var(--app-muted);
         font-size: 12px;

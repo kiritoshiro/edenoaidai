@@ -45,7 +45,7 @@
 
             <div class="icons">
                 <router-link
-                    v-for="type in song.lists"
+                    v-for="type in orderedTypes(song)"
                     :key="type"
                     class="icons__choice"
                     :to="{
@@ -93,6 +93,14 @@ export default {
         this.tryScrollToLast();
     },
     methods: {
+        // The sync recording (the default one) goes last, at the right end
+        orderedTypes(song) {
+            const lists = Array.isArray(song?.lists) ? song.lists : [];
+            return [
+                ...lists.filter(type => type !== 'piano-natos'),
+                ...lists.filter(type => type === 'piano-natos'),
+            ];
+        },
         matchFor(song) {
             return this.searchMatches[String(song?.songId || '')] || null;
         },
@@ -155,7 +163,7 @@ export default {
 
     &__main {
         display: grid;
-        grid-template-columns: 70px minmax(0, 1fr);
+        grid-template-columns: 74px minmax(0, 1fr);
         align-items: center;
         align-self: stretch;
         color: var(--app-text);
@@ -169,19 +177,22 @@ export default {
         align-self: stretch;
         align-items: center;
         justify-content: center;
-        padding: 4px 6px;
-        border-right: 1px solid color-mix(in srgb, var(--app-accent) 22%, transparent);
+        margin: 7px 0 7px 7px;
+        padding: 0 2px;
+        border-radius: 11px;
+        border-right: 1px solid var(--app-border);
+        border-radius: 0;
         color: var(--app-accent-strong);
-        background: var(--app-accent-soft);
-        font-size: 15px;
-        font-weight: 800;
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 20px;
+        font-weight: 700;
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
     }
 
     &__copy {
         min-width: 0;
-        padding: 12px 8px 12px 16px;
+        padding: 12px 8px 12px 14px;
     }
 
     &__title {
@@ -273,11 +284,11 @@ export default {
         border-radius: 14px;
 
         &__main {
-            grid-template-columns: 62px minmax(0, 1fr);
+            grid-template-columns: 68px minmax(0, 1fr);
         }
 
         &__number {
-            font-size: 14px;
+            font-size: 18px;
         }
 
         &__copy {
