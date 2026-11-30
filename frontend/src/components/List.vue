@@ -155,32 +155,33 @@ export default {
 
     &__main {
         display: grid;
-        grid-template-columns: 58px minmax(0, 1fr);
+        grid-template-columns: 70px minmax(0, 1fr);
         align-items: center;
         align-self: stretch;
         color: var(--app-text);
         text-decoration: none;
     }
 
+    // The number fills the card's whole left edge as one tinted block
+    // (the card's rounded corners and overflow clip it)
     &__number {
-        display: inline-flex;
-        min-width: 42px;
-        min-height: 42px;
+        display: flex;
+        align-self: stretch;
         align-items: center;
         justify-content: center;
-        justify-self: center;
-        padding: 4px 7px;
-        border-radius: 12px;
+        padding: 4px 6px;
+        border-right: 1px solid color-mix(in srgb, var(--app-accent) 22%, transparent);
         color: var(--app-accent-strong);
         background: var(--app-accent-soft);
         font-size: 15px;
         font-weight: 800;
         font-variant-numeric: tabular-nums;
+        white-space: nowrap;
     }
 
     &__copy {
         min-width: 0;
-        padding: 12px 8px 12px 2px;
+        padding: 12px 8px 12px 16px;
     }
 
     &__title {
@@ -272,18 +273,17 @@ export default {
         border-radius: 14px;
 
         &__main {
-            grid-template-columns: 52px minmax(0, 1fr);
+            grid-template-columns: 62px minmax(0, 1fr);
         }
 
         &__number {
-            min-width: 38px;
-            min-height: 38px;
             font-size: 14px;
         }
 
         &__copy {
             padding-top: 10px;
             padding-bottom: 10px;
+            padding-left: 12px;
         }
 
         &__title {

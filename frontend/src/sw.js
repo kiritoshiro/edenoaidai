@@ -29,6 +29,19 @@ registerRoute(
     }),
 );
 
+// Lyric timings next to the recordings (<song>.sync.json) – tiny, so keep an
+// offline copy and refresh it in the background. Registered before the
+// NetworkOnly rule for all other JSON below.
+registerRoute(
+    ({ url }) =>
+        url.pathname.includes('/files/audio/') &&
+        url.pathname.endsWith('.sync.json'),
+    new StaleWhileRevalidate({
+        cacheName: 'lyric-sync-v1',
+        plugins: [new CacheableResponsePlugin({ statuses: [200] })],
+    }),
+);
+
 // Database JSON is stored in IndexedDB by the app itself –
 // never serve it from the HTTP cache.
 registerRoute(
