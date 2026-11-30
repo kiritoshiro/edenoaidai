@@ -1,9 +1,9 @@
 {
-  "sha": "c5d4aba76f27811e342c1e14cbc0e96d2155063b",
-  "shortSha": "c5d4aba",
-  "branch": "fix/reload-on-stale-chunk",
-  "message": "Merge pull request #9 from kiritoshiro/dependabot/npm_and_yarn/frontend/vite-8.3.5",
-  "date": "2026-11-10T20:52:13+02:00",
-  "dirty": true,
-  "builtAt": "2026-11-12T11:17:14.644Z"
+  "sha": "698c08874865cbcaff613406d5cf921d60567dcd",
+  "shortSha": "698c088",
+  "branch": "feature/lyrics-sync",
+  "message": "Show the sung words in the player; restyle home-list numbers",
+  "date": "2026-11-30T22:29:03+02:00",
+  "dirty": false,
+  "builtAt": "2026-11-30T20:43:39.092Z"
 }
