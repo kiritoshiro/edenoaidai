@@ -475,6 +475,8 @@
                         <div class="song-sync-sheet__system" :style="sheetSystemStyle">
                             <span class="song-sync-sheet__label">{{ sheetPosition.section }}</span>
                         </div>
+                        <!-- not animated: following scrolls to where the line is going -->
+                        <div class="song-sync-sheet__target" :style="sheetSystemStyle"></div>
                         <div class="song-sync-sheet__bar" :style="sheetBarStyle"></div>
                     </template>
                 </div>
@@ -1310,6 +1312,9 @@ export default {
             // type -> file data, or null when that recording has none
             syncFiles: {},
             syncFilesSongId: '',
+            // Recording version each sync file was loaded for (a replaced
+            // recording comes with new timings)
+            syncFileVersions: {},
             // The reader chose a recording for this song: do not switch it
             audioTypePicked: false,
             singAlong: localStorage.getItem('singAlong') !== 'false',
@@ -1409,7 +1414,10 @@ export default {
                 : '';
         },
         syncFilesKey() {
-            return `${this.song?.songId || ''}|${this.audioTypes.join('|')}`;
+            const songId = this.song?.songId || '';
+            return `${songId}|${this.audioTypes
+                .map(type => `${type}@${this.audioVersions[type]?.[songId] ?? ''}`)
+                .join('|')}`;
         },
         // Recordings that come with lyric timings (the piano recordings made
         // from the sheet music): offered first and marked as sing-along
@@ -3093,13 +3101,20 @@ body.light .zone{color:rgba(46,32,13,.72)}
             const songId = this.song?.songId || '';
             if (songId !== this.syncFilesSongId) {
                 this.syncFiles = {};
+                this.syncFileVersions = {};
                 this.syncFilesSongId = songId;
                 this.audioTypePicked = false;
             }
+            const versionOf = type => String(this.audioVersions[type]?.[songId] ?? '');
             await Promise.all(
                 this.audioTypes
-                    .filter(type => !(type in this.syncFiles))
+                    .filter(
+                        type =>
+                            !(type in this.syncFiles) ||
+                            this.syncFileVersions[type] !== versionOf(type),
+                    )
                     .map(async type => {
+                        const version = versionOf(type);
                         let data = null;
                         try {
                             const response = await fetch(
@@ -3111,8 +3126,15 @@ body.light .zone{color:rgba(46,32,13,.72)}
                         } catch {
                             data = null; // no timings for this recording (or offline)
                         }
-                        if (this.syncFilesSongId === songId) {
+                        if (
+                            this.syncFilesSongId === songId &&
+                            versionOf(type) === version
+                        ) {
                             this.syncFiles = { ...this.syncFiles, [type]: data };
+                            this.syncFileVersions = {
+                                ...this.syncFileVersions,
+                                [type]: version,
+                            };
                         }
                     }),
             );
@@ -3211,7 +3233,7 @@ body.light .zone{color:rgba(46,32,13,.72)}
         sungLineElement() {
             return (
                 this.$refs.lyricsBody?.querySelector(
-                    '.song-line.is-sung, .song-sync-sheet__system',
+                    '.song-line.is-sung, .song-sync-sheet__target',
                 ) || null
             );
         },
@@ -3488,7 +3510,7 @@ body.light .zone{color:rgba(46,32,13,.72)}
 
 .song-action-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(150px, 180px);
+    grid-template-columns: minmax(0, 1fr) 112px;
     align-items: stretch;
     gap: 12px;
     width: 100%;
@@ -4602,6 +4624,12 @@ body.light .zone{color:rgba(46,32,13,.72)}
     // so its page must not be white paper, or the notes wash out
     :root[data-theme='dark'] &.song-image--svg &__page {
         background: var(--app-surface);
+    }
+
+    &__target {
+        position: absolute;
+        pointer-events: none;
+        visibility: hidden;
     }
 
     &__system,
