@@ -12,6 +12,7 @@ server/storage/backups/*.json
 
 # Large media: keep on the server or in a separate backup
 server/files/audio/**/*.mp3
+server/files/audio/**/*.sync.json
 server/files/notes/**/*.jpg
 server/files/notes/**/*.jpeg
 server/files/notes/**/*.avif

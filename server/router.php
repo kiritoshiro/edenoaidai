@@ -9,8 +9,10 @@ if (preg_match('#^/api(/|$)#', $path)) {
     return true;
 }
 
-$file = __DIR__ . $path;
-if ($path !== '/' && is_file($file)) {
+// Decode first: media names may contain spaces ("219 A.svg" arrives as "219%20A.svg").
+$decoded = rawurldecode($path);
+$file = __DIR__ . $decoded;
+if ($path !== '/' && !str_contains($decoded, '..') && is_file($file)) {
     return false; // Let PHP's development server return existing static files.
 }
 
