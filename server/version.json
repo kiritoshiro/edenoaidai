@@ -1,9 +1,9 @@
 {
-  "sha": "442131f9f3bdc12ad3a31ad87791067844fe6829",
-  "shortSha": "442131f",
-  "branch": "feature/search-key-author",
-  "message": "Fix Codex review findings on key/author search",
-  "date": "2026-12-01T12:17:14+02:00",
-  "dirty": true,
-  "builtAt": "2026-12-01T11:30:39.648Z"
+  "sha": "4791d14e600df40b2bb29192f6ee72d3a3c96b05",
+  "shortSha": "4791d14",
+  "branch": "feature/search-browse-collapsed",
+  "message": "Search: browse tabs closed until clicked, Autoriai first, no scroll trap",
+  "date": "2026-12-01T16:13:53+02:00",
+  "dirty": false,
+  "builtAt": "2026-12-01T14:14:09.635Z"
 }
