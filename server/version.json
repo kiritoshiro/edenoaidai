@@ -1,9 +1,9 @@
 {
-  "sha": "640557adb513543a32481833d5171750c4fd88d9",
-  "shortSha": "640557a",
+  "sha": "cf919c4d5b2644623d1c49ed8c2d04d206cd3e37",
+  "shortSha": "cf919c4",
   "branch": "feature/search-key-author",
-  "message": "Search: browse and find hymns by key and by author",
-  "date": "2026-12-01T11:15:14+02:00",
+  "message": "Search authors: filter by role (words, music, translation, arrangement)",
+  "date": "2026-12-01T11:19:05+02:00",
   "dirty": true,
-  "builtAt": "2026-12-01T09:19:05.570Z"
+  "builtAt": "2026-12-01T09:22:21.305Z"
 }

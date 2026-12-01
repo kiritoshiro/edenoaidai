@@ -216,3 +216,17 @@ test('limits the index to one role', () => {
     const text = buildCreditIndex(songs, { role: 'text' });
     assert.deepEqual(text.map(entry => [entry.name, entry.songIds]), [['Jono Petraičio', ['1', '2']]]);
 });
+
+test('folds a misspelt name into the more often credited spelling', () => {
+    const songs = [
+        { songId: '1', copyright: 'Dariaus Kudirkos aranžuotė' },
+        { songId: '2', copyright: 'Dariaus Kudirkos aranžuotė' },
+        { songId: '3', copyright: 'Dariaus Kurdikos aranžuotė' },
+        { songId: '4', copyright: 'M . Towne muzika' },
+    ];
+    const names = buildCreditIndex(songs).map(entry => [entry.name, entry.songIds]);
+    assert.deepEqual(names, [
+        ['Dariaus Kudirkos', ['1', '2', '3']],
+        ['M. Towne', ['4']],
+    ]);
+});
