@@ -218,7 +218,7 @@ function toNominative(name) {
  *
  * @returns {{name: string, roles: string[], songIds: string[], count: number}[]}
  */
-export function buildCreditIndex(songs) {
+export function buildCreditIndex(songs, { role = '' } = {}) {
     const byName = new Map();
 
     const add = (key, name, roles, songId) => {
@@ -240,6 +240,8 @@ export function buildCreditIndex(songs) {
         if (!songId) return;
 
         parseCredits(song?.copyright).forEach(({ name, roles }) => {
+            // Only this role: "music" keeps who wrote the music of each song
+            if (role && !roles.includes(role)) return;
             add(indexKey(name), name, roles, songId);
         });
     });

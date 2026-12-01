@@ -89,6 +89,19 @@
             </template>
 
             <template v-else>
+                <div class="search-browse__roles" role="group" aria-label="Autorystė">
+                    <button
+                        v-for="option in roleOptions"
+                        :key="option.id"
+                        type="button"
+                        class="search-browse__tab search-browse__tab--small"
+                        :class="{ 'is-active': authorRole === option.id }"
+                        :aria-pressed="authorRole === option.id"
+                        @click="authorRole = option.id"
+                    >
+                        {{ option.label }}
+                    </button>
+                </div>
                 <input
                     v-model="authorFilter"
                     class="search-browse__filter"
@@ -106,13 +119,19 @@
                         :aria-pressed="selectedAuthor === author.name"
                         @click="toggleAuthor(author.name)"
                     >
-                        <span>{{ author.name }}</span>
+                        <span class="search-browse__author-name">
+                            {{ author.name }}
+                            <small>{{ roleText(author.roles) }}</small>
+                        </span>
                         <small>{{ author.count }}</small>
                     </button>
                 </div>
                 <section v-if="selectedAuthorSongs.length" class="search-results__group">
                     <h2 class="search-results__heading">
                         {{ selectedAuthor }}
+                        <template v-if="authorRole">
+                            – {{ roleOptions.find(option => option.id === authorRole).label.toLowerCase() }}
+                        </template>
                         <span>{{ selectedAuthorSongs.length }}</span>
                     </h2>
                     <list :songs="selectedAuthorSongs" />
@@ -130,6 +149,14 @@ import { debounce } from '../lib/debounce.js';
 import { createSongSearchResults } from '../lib/songSearch.js';
 import { groupSongsByKey } from '../lib/musicKeys.js';
 import { buildCreditIndex } from '../lib/credits.js';
+
+// Who wrote what: the roles the credits name ("tekstas", "muzika", "vertė", "aranžuotė")
+const ROLE_NAMES = {
+    text: 'žodžiai',
+    music: 'muzika',
+    translation: 'vertimas',
+    arrangement: 'aranžuotė',
+};
 
 const NAME_COLLATOR = new Intl.Collator('lt', { sensitivity: 'base' });
 const SONG_COLLATOR = new Intl.Collator('lt', { numeric: true });
@@ -165,6 +192,14 @@ export default {
             selectedKey: '',
             selectedAuthor: '',
             authorFilter: '',
+            authorRole: '',
+            roleOptions: [
+                { id: '', label: 'Visi' },
+                { id: 'text', label: 'Žodžių autoriai' },
+                { id: 'music', label: 'Muzikos autoriai' },
+                { id: 'translation', label: 'Vertėjai' },
+                { id: 'arrangement', label: 'Aranžuotojai' },
+            ],
         };
     },
     computed: {
@@ -175,7 +210,7 @@ export default {
             return this.keyGroups.find(group => group.key === this.selectedKey) || null;
         },
         authors() {
-            return buildCreditIndex(this.allSongs).sort((left, right) =>
+            return buildCreditIndex(this.allSongs, { role: this.authorRole }).sort((left, right) =>
                 NAME_COLLATOR.compare(left.name, right.name),
             );
         },
@@ -279,6 +314,12 @@ export default {
         toggleKey(key) {
             this.selectedKey = this.selectedKey === key ? '' : key;
         },
+        roleText(roles) {
+            return (roles || [])
+                .map(role => ROLE_NAMES[role])
+                .filter(Boolean)
+                .join(', ');
+        },
         toggleAuthor(name) {
             this.selectedAuthor = this.selectedAuthor === name ? '' : name;
         },
@@ -347,6 +388,25 @@ export default {
             color: var(--app-accent-strong);
             background: var(--app-accent-soft);
         }
+    }
+
+    &__roles {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    &__tab--small {
+        padding: 5px 11px;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    &__author-name {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        min-width: 0;
     }
 
     &__note {

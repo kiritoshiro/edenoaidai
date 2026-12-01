@@ -1,9 +1,9 @@
 {
-  "sha": "ffb9007368d645587229cd3e614c0dde44bee940",
-  "shortSha": "ffb9007",
+  "sha": "640557adb513543a32481833d5171750c4fd88d9",
+  "shortSha": "640557a",
   "branch": "feature/search-key-author",
-  "message": "Bump github/codeql-action init and analyze to 4.39.3 together (#21)",
-  "date": "2026-11-24T21:10:53+02:00",
+  "message": "Search: browse and find hymns by key and by author",
+  "date": "2026-12-01T11:15:14+02:00",
   "dirty": true,
-  "builtAt": "2026-12-01T09:15:00.783Z"
+  "builtAt": "2026-12-01T09:19:05.570Z"
 }

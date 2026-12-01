@@ -202,3 +202,17 @@ test('index tolerates non-array input', () => {
     assert.deepEqual(buildCreditIndex(null), []);
     assert.deepEqual(buildCreditIndex(undefined), []);
 });
+
+test('limits the index to one role', () => {
+    const songs = [
+        { songId: '1', copyright: 'Jono Petraičio tekstas<br>Ona Kazlauskienė muzika' },
+        { songId: '2', copyright: 'Jono Petraičio tekstas ir muzika' },
+    ];
+    const music = buildCreditIndex(songs, { role: 'music' });
+    assert.deepEqual(
+        music.map(entry => [entry.name, entry.songIds]).sort(),
+        [['Jono Petraičio', ['2']], ['Ona Kazlauskienė', ['1']]],
+    );
+    const text = buildCreditIndex(songs, { role: 'text' });
+    assert.deepEqual(text.map(entry => [entry.name, entry.songIds]), [['Jono Petraičio', ['1', '2']]]);
+});
