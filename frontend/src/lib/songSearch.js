@@ -1,5 +1,12 @@
 import { lyricsToPlainText } from './lyrics.js';
 import { songNumberKey } from './songNumber.js';
+import { musicKeyInfo } from './musicKeys.js';
+
+// "e-moll (1♯)" for a stored "Em"
+function keyLabel(value) {
+    const info = musicKeyInfo(value);
+    return info ? `${info.name} (${info.signature})` : String(value || '');
+}
 
 const LT_MAP = {
     ą: 'a',
@@ -22,7 +29,9 @@ const SONG_ID_COLLATOR = new Intl.Collator('lt', {
 const MATCH_RANK = {
     number: 0,
     title: 1,
-    content: 2,
+    author: 2,
+    key: 3,
+    content: 4,
 };
 
 // Turning lyrics HTML into text parses every song body, which is the
@@ -166,6 +175,66 @@ function numberPrefixMatch(songId, query) {
     };
 }
 
+// Keys: { tonic: 'Bb', minor: true|false|null } from "Bb", "B♭", "F#", "Em",
+// "D-dur", "e-moll", "Es-dur", "tonacija G"; null when the text is not a key.
+// A bare letter is either mode. "B" alone is B-flat (Lithuanian/German usage,
+// "H" = B natural); the hymns have no B-natural key.
+const GERMAN_TONICS = {
+    ces: 'Cb', cis: 'C#', des: 'Db', dis: 'D#', es: 'Eb', eis: 'E#', fes: 'Fb',
+    fis: 'F#', ges: 'Gb', gis: 'G#', as: 'Ab', ais: 'A#', b: 'Bb', h: 'B', his: 'B#',
+};
+const KEY_PATTERN =
+    /^(?:tonacija\s+)?([a-h](?:is|es|s)?|[a-h][b#♭♯]?)\s*(?:-?\s*(dur|moll|major|minor|mažoras|minoras|m))?$/iu;
+
+export function parseMusicKey(value) {
+    const text = String(value || '').trim().replace(/♭/gu, 'b').replace(/♯/gu, '#');
+    const match = KEY_PATTERN.exec(text);
+    if (!match) return null;
+    const raw = match[1];
+    const mode = (match[2] || '').toLowerCase();
+    // "es", "as", "fis" alone are words too ("aš"): only with -dur / -moll
+    if (raw.length > 1 && !/^[a-g][b#]$/iu.test(raw) && !mode) return null;
+    let tonic = GERMAN_TONICS[raw.toLowerCase()];
+    if (!tonic || /^[a-g][b#]$/iu.test(raw)) {
+        if (raw.length > 1 && !/^[a-g][b#]$/iu.test(raw)) return null;
+        tonic = raw[0].toUpperCase() + raw.slice(1).toLowerCase();
+        if (tonic === 'H') tonic = 'B';
+        else if (tonic === 'B') tonic = 'Bb';
+    }
+    const minor = ['moll', 'minor', 'minoras', 'm'].includes(mode)
+        ? true
+        : ['dur', 'major', 'mažoras'].includes(mode)
+          ? false
+          : null;
+    return { tonic, minor };
+}
+
+// The stored key ("D", "Bb", "Em") read the plain way: B is B natural there
+function storedKey(value) {
+    const match = /^([A-H])([b#♭♯]?)(m?)$/u.exec(String(value || '').trim());
+    if (!match) return null;
+    const accidental = match[2].replace('♭', 'b').replace('♯', '#');
+    return {
+        tonic: (match[1] === 'H' ? 'B' : match[1]) + accidental,
+        minor: match[3] === 'm',
+    };
+}
+
+function keyMatches(query, song) {
+    const key = storedKey(song?.musicKey);
+    return Boolean(
+        query &&
+            key &&
+            key.tonic === query.tonic &&
+            (query.minor === null || query.minor === key.minor),
+    );
+}
+
+// Authors, translators, arrangers: the free-text copyright field (HTML with <br>)
+function songCredits(song) {
+    return plainLyrics(song?.copyright).replace(/\s+/gu, ' ').trim();
+}
+
 function songTitle(song) {
     return Array.isArray(song?.title)
         ? song.title.filter(Boolean).join(' ')
@@ -229,8 +298,9 @@ export function createSongSearchResults(songs, query, limit = 300) {
     if (!search) return [];
 
     const numberQuery = songNumberKey(search);
+    const keyQuery = parseMusicKey(search);
     const queryHasWords = tokenize(search).length > 0;
-    if (!numberQuery && !queryHasWords) return [];
+    if (!numberQuery && !queryHasWords && !keyQuery) return [];
 
     const results = (Array.isArray(songs) ? songs : []).flatMap(song => {
         const numberMatch = numberQuery
@@ -244,19 +314,34 @@ export function createSongSearchResults(songs, query, limit = 300) {
         const titleMatch = numberQuery
             ? null
             : findWordPrefixMatch(title, search);
+        const credits = songCredits(song);
+        const authorMatch = numberQuery
+            ? null
+            : findWordPrefixMatch(credits, search);
         const contentMatch = numberQuery
             ? null
             : findWordPrefixMatch(body, search);
 
-        if (!numberMatch && !titleMatch && !contentMatch) return [];
+        const keyMatch = keyMatches(keyQuery, song);
+
+        if (!numberMatch && !titleMatch && !authorMatch && !keyMatch && !contentMatch) {
+            return [];
+        }
 
         const matchType = numberMatch
             ? 'number'
             : titleMatch
               ? 'title'
-              : 'content';
+              : authorMatch
+                ? 'author'
+                : keyMatch
+                  ? 'key'
+                  : 'content';
         const matchPosition =
-            titleMatch?.start ?? contentMatch?.start ?? Number.MAX_SAFE_INTEGER;
+            titleMatch?.start ??
+            authorMatch?.start ??
+            contentMatch?.start ??
+            Number.MAX_SAFE_INTEGER;
 
         return [
             {
@@ -269,9 +354,17 @@ export function createSongSearchResults(songs, query, limit = 300) {
                     numberMatch?.ranges,
                 ),
                 titleSegments: highlightSegments(title, titleMatch?.ranges),
-                excerptSegments: contentMatch
-                    ? createSearchExcerpt(body, contentMatch)
-                    : [],
+                excerptSegments:
+                    matchType === 'author'
+                        ? createSearchExcerpt(credits, authorMatch)
+                        : matchType === 'key'
+                          ? [
+                                { text: 'Tonacija: ', highlighted: false },
+                                { text: keyLabel(song.musicKey), highlighted: true },
+                            ]
+                          : contentMatch
+                          ? createSearchExcerpt(body, contentMatch)
+                          : [],
             },
         ];
     });

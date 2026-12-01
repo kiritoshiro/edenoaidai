@@ -325,8 +325,8 @@ if ($first === 'songs') {
         }
         try {
             $db->prepare(
-                'INSERT INTO songs (song_id, title, verse, body, slides_json, copyright)
-                 VALUES (?, ?, ?, ?, ?, ?)',
+                'INSERT INTO songs (song_id, title, verse, body, slides_json, copyright, music_key)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)',
             )->execute([
                 $song['song_id'],
                 $song['title'],
@@ -334,6 +334,7 @@ if ($first === 'songs') {
                 $song['body'] ?? '',
                 $song['slides_json'] ?? '[]',
                 $song['copyright'] ?? '',
+                $song['music_key'] ?? '',
             ]);
         } catch (PDOException $e) {
             if ((int) $e->errorInfo[1] === 1062) {
@@ -348,6 +349,7 @@ if ($first === 'songs') {
             'body' => $song['body'] ?? '',
             'slides_json' => $song['slides_json'] ?? '[]',
             'copyright' => $song['copyright'] ?? '',
+            'music_key' => $song['music_key'] ?? '',
         ]), 201);
     }
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
     createSongSearchResults,
+    parseMusicKey,
     findWordPrefixMatch,
     highlightSegments,
 } from './songSearch.js';
@@ -121,4 +122,50 @@ test('finds a song again after its lyrics change', () => {
     song.body = 'Naujas tekstas';
     assert.equal(createSongSearchResults([song], 'senas').length, 0);
     assert.equal(createSongSearchResults([song], 'naujas').length, 1);
+});
+
+test('finds songs by author in the copyright text, after title matches', () => {
+    const songs = [
+        { songId: '1', title: 'Malda', body: '<p>Žodžiai</p>', copyright: 'Žodžiai ir muzika<br>Jono Petraičio' },
+        { songId: '2', title: 'Petraičio giesmė', body: '<p>Tekstas</p>', copyright: '' },
+        { songId: '3', title: 'Kita', body: '<p>Petraitis gieda</p>', copyright: 'Nežinomas' },
+    ];
+    const results = createSongSearchResults(songs, 'petraic');
+    assert.deepEqual(
+        results.map(result => [result.song.songId, result.matchType]),
+        [['2', 'title'], ['1', 'author']],
+    );
+    assert.ok(results[1].excerptSegments.some(part => part.highlighted && part.text === 'Petraič'));
+});
+
+test('reads keys in English, Lithuanian and German notation', () => {
+    const read = text => parseMusicKey(text);
+    assert.deepEqual(read('D'), { tonic: 'D', minor: null });
+    assert.deepEqual(read('B♭'), { tonic: 'Bb', minor: null });
+    assert.deepEqual(read('Bb'), { tonic: 'Bb', minor: null });
+    assert.deepEqual(read('B'), { tonic: 'Bb', minor: null });
+    assert.deepEqual(read('H-dur'), { tonic: 'B', minor: false });
+    assert.deepEqual(read('Em'), { tonic: 'E', minor: true });
+    assert.deepEqual(read('e-moll'), { tonic: 'E', minor: true });
+    assert.deepEqual(read('Es-dur'), { tonic: 'Eb', minor: false });
+    assert.deepEqual(read('tonacija F#'), { tonic: 'F#', minor: null });
+    assert.equal(read('as'), null);
+    assert.equal(read('Dievas'), null);
+});
+
+test('finds songs by the key of their sheet music', () => {
+    const songs = [
+        { songId: '1', title: 'Viena', body: '', musicKey: 'Bb' },
+        { songId: '2', title: 'Antra', body: '', musicKey: 'Em' },
+        { songId: '3', title: 'Trečia', body: '', musicKey: 'E' },
+        { songId: '4', title: 'Ketvirta', body: '', musicKey: '' },
+    ];
+    const ids = query =>
+        createSongSearchResults(songs, query)
+            .filter(result => result.matchType === 'key')
+            .map(result => result.song.songId);
+    assert.deepEqual(ids('Bb'), ['1']);
+    assert.deepEqual(ids('E'), ['2', '3']);
+    assert.deepEqual(ids('Em'), ['2']);
+    assert.deepEqual(ids('E-dur'), ['3']);
 });

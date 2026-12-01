@@ -65,6 +65,20 @@ function ensure_schema(PDO $db): void
         if ($column === false) {
             $db->exec('ALTER TABLE songs ADD COLUMN slides_json MEDIUMTEXT NULL AFTER body');
         }
+        // Key the sheet music is written in ("D", "Bb", "Em"), searchable in the app
+        $column = $db->query("SHOW COLUMNS FROM songs LIKE 'music_key'")->fetchColumn();
+        if ($column === false) {
+            $db->exec('ALTER TABLE songs ADD COLUMN music_key VARCHAR(20) NULL AFTER copyright');
+            // First fill: the keys read from the printed sheet music when the piano
+            // recordings were transcribed (2026-11); edited in admin afterwards
+            $keys = json_decode((string) @file_get_contents(__DIR__ . '/music-keys.json'), true);
+            if (is_array($keys)) {
+                $fill = $db->prepare('UPDATE songs SET music_key = ? WHERE song_id = ? AND music_key IS NULL');
+                foreach ($keys as $songId => $key) {
+                    $fill->execute([(string) $key, (string) $songId]);
+                }
+            }
+        }
     }
     $ready = true;
 }
@@ -775,6 +789,7 @@ function song_to_api(array $row, ?array $lists = null): array
         // Also sanitized on output: rows written before the sanitizer existed
         // would otherwise reach Single.vue's v-html unchanged.
         'copyright' => sanitize_copyright_html((string) ($row['copyright'] ?? '')),
+        'musicKey' => (string) ($row['music_key'] ?? ''),
         'notePages' => $notePages,
     ];
     $pageCount = detected_note_page_count($notePages);
@@ -830,6 +845,9 @@ function sanitize_song(array $input): array
     }
     if (isset($input['copyright']) && is_string($input['copyright'])) {
         $song['copyright'] = sanitize_copyright_html($input['copyright']);
+    }
+    if (isset($input['musicKey']) && is_string($input['musicKey'])) {
+        $song['music_key'] = mb_substr(trim(strip_tags($input['musicKey'])), 0, 20);
     }
     if (array_key_exists('slides', $input)) {
         $song['slides_json'] = json_encode(

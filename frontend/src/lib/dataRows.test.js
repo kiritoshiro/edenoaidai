@@ -32,6 +32,7 @@ test('builds rows with lists, note versions and favourites', () => {
         body: 'a',
         slides: [{ text: 'a' }],
         copyright: '',
+        musicKey: '',
         pages: 2,
         notePages: { svg: [0, 1], avif: [] },
         noteVersions: { svg: { 0: 10, 1: 11 }, avif: {} },

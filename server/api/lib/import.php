@@ -109,11 +109,12 @@ function import_songs(PDO $db, array $rows): int
     $db->beginTransaction();
     try {
         $upsert = $db->prepare(
-            'INSERT INTO songs (song_id, title, verse, body, slides_json, copyright)
-             VALUES (:song_id, :title, :verse, :body, :slides_json, :copyright)
+            'INSERT INTO songs (song_id, title, verse, body, slides_json, copyright, music_key)
+             VALUES (:song_id, :title, :verse, :body, :slides_json, :copyright, :music_key)
              ON DUPLICATE KEY UPDATE
                  title = :u_title, verse = :u_verse, body = :u_body,
-                 slides_json = :u_slides_json, copyright = :u_copyright',
+                 slides_json = :u_slides_json, copyright = :u_copyright,
+                 music_key = COALESCE(:u_music_key, music_key)',
         );
         $ids = [];
         foreach ($rows as $row) {
@@ -124,6 +125,8 @@ function import_songs(PDO $db, array $rows): int
                 ':body' => $row['body'],
                 ':slides_json' => $row['slides_json'],
                 ':copyright' => $row['copyright'],
+                ':music_key' => $row['music_key'] ?? null,
+                ':u_music_key' => $row['music_key'] ?? null,
                 ':u_title' => $row['title'],
                 ':u_verse' => $row['verse'],
                 ':u_body' => $row['body'],
@@ -157,11 +160,12 @@ function import_database(PDO $db, array $songs, array $types): array
     $db->beginTransaction();
     try {
         $upsertSong = $db->prepare(
-            'INSERT INTO songs (song_id, title, verse, body, slides_json, copyright)
-             VALUES (:song_id, :title, :verse, :body, :slides_json, :copyright)
+            'INSERT INTO songs (song_id, title, verse, body, slides_json, copyright, music_key)
+             VALUES (:song_id, :title, :verse, :body, :slides_json, :copyright, :music_key)
              ON DUPLICATE KEY UPDATE
                  title = :u_title, verse = :u_verse, body = :u_body,
-                 slides_json = :u_slides_json, copyright = :u_copyright',
+                 slides_json = :u_slides_json, copyright = :u_copyright,
+                 music_key = COALESCE(:u_music_key, music_key)',
         );
         $songIds = [];
         foreach ($songs as $song) {
@@ -172,6 +176,8 @@ function import_database(PDO $db, array $songs, array $types): array
                 ':body' => $song['body'],
                 ':slides_json' => $song['slides_json'],
                 ':copyright' => $song['copyright'],
+                ':music_key' => $song['music_key'] ?? null,
+                ':u_music_key' => $song['music_key'] ?? null,
                 ':u_title' => $song['title'],
                 ':u_verse' => $song['verse'],
                 ':u_body' => $song['body'],
