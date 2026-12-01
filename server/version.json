@@ -1,9 +1,9 @@
 {
-  "sha": "4791d14e600df40b2bb29192f6ee72d3a3c96b05",
-  "shortSha": "4791d14",
+  "sha": "06b59bba9adaa0927f2350b440dfd400d5730e2a",
+  "shortSha": "06b59bb",
   "branch": "feature/search-browse-collapsed",
-  "message": "Search: browse tabs closed until clicked, Autoriai first, no scroll trap",
-  "date": "2026-12-01T16:13:53+02:00",
+  "message": "Search: keep keyboard focus and drop a hidden author pick",
+  "date": "2026-12-01T16:20:12+02:00",
   "dirty": false,
-  "builtAt": "2026-12-01T14:14:09.635Z"
+  "builtAt": "2026-12-01T14:20:15.517Z"
 }
