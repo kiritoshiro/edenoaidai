@@ -175,13 +175,14 @@ function numberPrefixMatch(songId, query) {
     };
 }
 
-// Keys: { tonic: 'Bb', minor: true|false|null } from "Bb", "B♭", "F#", "Em",
+// Keys: { tonics: ['Bb'], minor: true|false|null } from "Bb", "B♭", "F#", "Em",
 // "D-dur", "e-moll", "Es-dur", "tonacija G"; null when the text is not a key.
-// A bare letter is either mode. "B" alone is B-flat (Lithuanian/German usage,
-// "H" = B natural); the hymns have no B-natural key.
+// A bare letter is either mode. "B" depends on the notation: German/Lithuanian
+// "B-dur", "b-moll" are B-flat ("H" = B natural), English "Bm", "B minor" are
+// B natural, and "B" alone may be either.
 const GERMAN_TONICS = {
     ces: 'Cb', cis: 'C#', des: 'Db', dis: 'D#', es: 'Eb', eis: 'E#', fes: 'Fb',
-    fis: 'F#', ges: 'Gb', gis: 'G#', as: 'Ab', ais: 'A#', b: 'Bb', h: 'B', his: 'B#',
+    fis: 'F#', ges: 'Gb', gis: 'G#', as: 'Ab', ais: 'A#', h: 'B', his: 'B#',
 };
 const KEY_PATTERN =
     /^(?:tonacija\s+)?([a-h](?:is|es|s)?|[a-h][b#♭♯]?)\s*(?:-?\s*(dur|moll|major|minor|mažoras|minoras|m))?$/iu;
@@ -190,23 +191,33 @@ export function parseMusicKey(value) {
     const text = String(value || '').trim().replace(/♭/gu, 'b').replace(/♯/gu, '#');
     const match = KEY_PATTERN.exec(text);
     if (!match) return null;
-    const raw = match[1];
+    const raw = match[1].toLowerCase();
     const mode = (match[2] || '').toLowerCase();
+    const english = /^[a-g][b#]$/u.test(raw);
     // "es", "as", "fis" alone are words too ("aš"): only with -dur / -moll
-    if (raw.length > 1 && !/^[a-g][b#]$/iu.test(raw) && !mode) return null;
-    let tonic = GERMAN_TONICS[raw.toLowerCase()];
-    if (!tonic || /^[a-g][b#]$/iu.test(raw)) {
-        if (raw.length > 1 && !/^[a-g][b#]$/iu.test(raw)) return null;
-        tonic = raw[0].toUpperCase() + raw.slice(1).toLowerCase();
-        if (tonic === 'H') tonic = 'B';
-        else if (tonic === 'B') tonic = 'Bb';
+    if (raw.length > 1 && !english && !mode) return null;
+    let tonics;
+    if (english) {
+        tonics = [raw[0].toUpperCase() + raw[1]];
+    } else if (raw === 'b') {
+        tonics = ['dur', 'moll'].includes(mode)
+            ? ['Bb']
+            : ['m', 'minor', 'major'].includes(mode)
+              ? ['B']
+              : ['Bb', 'B'];
+    } else if (GERMAN_TONICS[raw]) {
+        tonics = [GERMAN_TONICS[raw]];
+    } else if (raw.length === 1) {
+        tonics = [raw.toUpperCase()];
+    } else {
+        return null;
     }
     const minor = ['moll', 'minor', 'minoras', 'm'].includes(mode)
         ? true
         : ['dur', 'major', 'mažoras'].includes(mode)
           ? false
           : null;
-    return { tonic, minor };
+    return { tonics, minor };
 }
 
 // The stored key ("D", "Bb", "Em") read the plain way: B is B natural there
@@ -225,7 +236,7 @@ function keyMatches(query, song) {
     return Boolean(
         query &&
             key &&
-            key.tonic === query.tonic &&
+            query.tonics.includes(key.tonic) &&
             (query.minor === null || query.minor === key.minor),
     );
 }

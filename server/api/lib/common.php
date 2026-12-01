@@ -69,18 +69,41 @@ function ensure_schema(PDO $db): void
         $column = $db->query("SHOW COLUMNS FROM songs LIKE 'music_key'")->fetchColumn();
         if ($column === false) {
             $db->exec('ALTER TABLE songs ADD COLUMN music_key VARCHAR(20) NULL AFTER copyright');
-            // First fill: the keys read from the printed sheet music when the piano
-            // recordings were transcribed (2026-11); edited in admin afterwards
-            $keys = json_decode((string) @file_get_contents(__DIR__ . '/music-keys.json'), true);
-            if (is_array($keys)) {
-                $fill = $db->prepare('UPDATE songs SET music_key = ? WHERE song_id = ? AND music_key IS NULL');
-                foreach ($keys as $songId => $key) {
-                    $fill->execute([(string) $key, (string) $songId]);
-                }
-            }
         }
+        fill_music_keys($db);
     }
     $ready = true;
+}
+
+// Keys never set (NULL; admin and the API store '' for "none") get the key read
+// from the printed sheet music when the piano recordings were transcribed
+// (2026-11, music-keys.json). Songs the file does not know get '', so this is
+// one cheap COUNT once done. A missing or broken file, or a failed update,
+// leaves the NULLs for the next request to retry.
+function fill_music_keys(PDO $db): void
+{
+    $missing = (int) $db->query('SELECT COUNT(*) FROM songs WHERE music_key IS NULL')->fetchColumn();
+    if ($missing === 0) {
+        return;
+    }
+    $keys = json_decode((string) @file_get_contents(__DIR__ . '/music-keys.json'), true);
+    if (!is_array($keys) || !$keys) {
+        return;
+    }
+    $db->beginTransaction();
+    try {
+        $fill = $db->prepare('UPDATE songs SET music_key = ? WHERE song_id = ? AND music_key IS NULL');
+        foreach ($keys as $songId => $key) {
+            if (is_string($key) && preg_match('/^[A-H][b#]?m?$/', $key)) {
+                $fill->execute([$key, (string) $songId]);
+            }
+        }
+        $db->exec("UPDATE songs SET music_key = '' WHERE music_key IS NULL");
+        $db->commit();
+    } catch (Throwable $e) {
+        $db->rollBack();
+        error_log('music_key fill failed: ' . $e->getMessage());
+    }
 }
 
 function files_dir(): string

@@ -287,8 +287,9 @@ export function buildCreditIndex(songs, { role = '', typos = null } = {}) {
     });
 
     // Typos in the source data ("Dariaus Kurdikos" once next to "Dariaus
-    // Kudirkos" 35 times, "Remigjus Rabikauskas"): a longer name at most two
-    // letters away from a more often credited one is that person.
+    // Kudirkos" 35 times, "Remigjus Rabikauskas" once next to 4): a longer
+    // name at most two letters away from a much more often credited one is
+    // that person.
     const entries = [...byName.entries()].sort(
         (left, right) => right[1].songIds.size - left[1].songIds.size,
     );
@@ -297,8 +298,12 @@ export function buildCreditIndex(songs, { role = '', typos = null } = {}) {
         const target = entries
             .slice(0, index)
             .find(
-                ([otherKey]) =>
+                ([otherKey, other]) =>
                     byName.has(otherKey) &&
+                    // the usual spelling must be clearly established: two
+                    // people one letter apart ("John"/"Joan Smith") stay apart
+                    other.songIds.size >= 3 &&
+                    other.songIds.size >= 3 * entry.songIds.size &&
                     Math.abs(otherKey.length - key.length) <= 2 &&
                     editDistance(otherKey, key) <= 2,
             );

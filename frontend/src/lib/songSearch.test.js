@@ -140,15 +140,20 @@ test('finds songs by author in the copyright text, after title matches', () => {
 
 test('reads keys in English, Lithuanian and German notation', () => {
     const read = text => parseMusicKey(text);
-    assert.deepEqual(read('D'), { tonic: 'D', minor: null });
-    assert.deepEqual(read('B♭'), { tonic: 'Bb', minor: null });
-    assert.deepEqual(read('Bb'), { tonic: 'Bb', minor: null });
-    assert.deepEqual(read('B'), { tonic: 'Bb', minor: null });
-    assert.deepEqual(read('H-dur'), { tonic: 'B', minor: false });
-    assert.deepEqual(read('Em'), { tonic: 'E', minor: true });
-    assert.deepEqual(read('e-moll'), { tonic: 'E', minor: true });
-    assert.deepEqual(read('Es-dur'), { tonic: 'Eb', minor: false });
-    assert.deepEqual(read('tonacija F#'), { tonic: 'F#', minor: null });
+    assert.deepEqual(read('D'), { tonics: ['D'], minor: null });
+    assert.deepEqual(read('B♭'), { tonics: ['Bb'], minor: null });
+    assert.deepEqual(read('Bb'), { tonics: ['Bb'], minor: null });
+    assert.deepEqual(read('B'), { tonics: ['Bb', 'B'], minor: null });
+    assert.deepEqual(read('Bm'), { tonics: ['B'], minor: true });
+    assert.deepEqual(read('B minor'), { tonics: ['B'], minor: true });
+    assert.deepEqual(read('b-moll'), { tonics: ['Bb'], minor: true });
+    assert.deepEqual(read('B-dur'), { tonics: ['Bb'], minor: false });
+    assert.deepEqual(read('H-dur'), { tonics: ['B'], minor: false });
+    assert.deepEqual(read('h-moll'), { tonics: ['B'], minor: true });
+    assert.deepEqual(read('Em'), { tonics: ['E'], minor: true });
+    assert.deepEqual(read('e-moll'), { tonics: ['E'], minor: true });
+    assert.deepEqual(read('Es-dur'), { tonics: ['Eb'], minor: false });
+    assert.deepEqual(read('tonacija F#'), { tonics: ['F#'], minor: null });
     assert.equal(read('as'), null);
     assert.equal(read('Dievas'), null);
 });
@@ -159,13 +164,19 @@ test('finds songs by the key of their sheet music', () => {
         { songId: '2', title: 'Antra', body: '', musicKey: 'Em' },
         { songId: '3', title: 'Trečia', body: '', musicKey: 'E' },
         { songId: '4', title: 'Ketvirta', body: '', musicKey: '' },
+        { songId: '112', title: 'Penkta', body: '', musicKey: 'Bm' },
+        { songId: '232', title: 'Šešta', body: '', musicKey: 'Bbm' },
     ];
     const ids = query =>
         createSongSearchResults(songs, query)
             .filter(result => result.matchType === 'key')
             .map(result => result.song.songId);
-    assert.deepEqual(ids('Bb'), ['1']);
+    assert.deepEqual(ids('Bb'), ['1', '232']);
     assert.deepEqual(ids('E'), ['2', '3']);
     assert.deepEqual(ids('Em'), ['2']);
     assert.deepEqual(ids('E-dur'), ['3']);
+    assert.deepEqual(ids('Bm'), ['112']);
+    assert.deepEqual(ids('h-moll'), ['112']);
+    assert.deepEqual(ids('b-moll'), ['232']);
+    assert.deepEqual(ids('Bbm'), ['232']);
 });

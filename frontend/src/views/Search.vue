@@ -46,15 +46,14 @@
         </div>
 
         <section v-else class="search-browse" aria-label="Naršyti">
-            <div class="search-browse__tabs" role="tablist">
+            <div class="search-browse__tabs" role="group" aria-label="Naršyti pagal">
                 <button
                     v-for="tab in browseTabs"
                     :key="tab.id"
                     type="button"
-                    role="tab"
                     class="search-browse__tab"
                     :class="{ 'is-active': browseTab === tab.id }"
-                    :aria-selected="browseTab === tab.id"
+                    :aria-pressed="browseTab === tab.id"
                     @click="browseTab = tab.id"
                 >
                     {{ tab.label }}

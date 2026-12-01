@@ -1,9 +1,9 @@
 {
-  "sha": "b81f12e38818455ea3e5c2cb3e7750bfa91b4354",
-  "shortSha": "b81f12e",
+  "sha": "6e007fb5666eb102d93979c3e1ed8ed97529f7f2",
+  "shortSha": "6e007fb",
   "branch": "feature/search-key-author",
-  "message": "Author index: fold misspelt names into the usual spelling",
-  "date": "2026-12-01T11:22:21+02:00",
+  "message": "Admin author index: list likely misspellings to fix in the songs",
+  "date": "2026-12-01T11:23:48+02:00",
   "dirty": true,
-  "builtAt": "2026-12-01T09:23:48.555Z"
+  "builtAt": "2026-12-01T10:16:59.214Z"
 }

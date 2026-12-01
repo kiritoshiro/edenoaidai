@@ -117,13 +117,26 @@ export function checkForDataUpdate({ force = false } = {}) {
     });
 }
 
+// An older app may have stored this data version through its narrower field
+// list (no musicKey): import again once, or key browsing stays empty until
+// the next change on the server.
+async function rowsMissFields() {
+    const row = await db.songs.limit(1).first();
+    return Boolean(row) && !Object.prototype.hasOwnProperty.call(row, 'musicKey');
+}
+
 async function updateData() {
     if (!(await isInstalled())) return false;
 
     // Read before the data, so a change made in between triggers another
     // import on the next check instead of being missed
     const version = await fetchDataVersion();
-    if (version === localStorage.getItem(DATA_VERSION_KEY)) return false;
+    if (
+        version === localStorage.getItem(DATA_VERSION_KEY) &&
+        !(await rowsMissFields())
+    ) {
+        return false;
+    }
 
     const { songs, tracks } = await downloadData();
     await replaceSongs(songs, tracks);
