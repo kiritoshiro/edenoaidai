@@ -65,8 +65,45 @@ function ensure_schema(PDO $db): void
         if ($column === false) {
             $db->exec('ALTER TABLE songs ADD COLUMN slides_json MEDIUMTEXT NULL AFTER body');
         }
+        // Key the sheet music is written in ("D", "Bb", "Em"), searchable in the app
+        $column = $db->query("SHOW COLUMNS FROM songs LIKE 'music_key'")->fetchColumn();
+        if ($column === false) {
+            $db->exec('ALTER TABLE songs ADD COLUMN music_key VARCHAR(20) NULL AFTER copyright');
+        }
+        fill_music_keys($db);
     }
     $ready = true;
+}
+
+// Keys never set (NULL; admin and the API store '' for "none") get the key read
+// from the printed sheet music when the piano recordings were transcribed
+// (2026-11, music-keys.json). Songs the file does not know get '', so this is
+// one cheap COUNT once done. A missing or broken file, or a failed update,
+// leaves the NULLs for the next request to retry.
+function fill_music_keys(PDO $db): void
+{
+    $missing = (int) $db->query('SELECT COUNT(*) FROM songs WHERE music_key IS NULL')->fetchColumn();
+    if ($missing === 0) {
+        return;
+    }
+    $keys = json_decode((string) @file_get_contents(__DIR__ . '/music-keys.json'), true);
+    if (!is_array($keys) || !$keys) {
+        return;
+    }
+    $db->beginTransaction();
+    try {
+        $fill = $db->prepare('UPDATE songs SET music_key = ? WHERE song_id = ? AND music_key IS NULL');
+        foreach ($keys as $songId => $key) {
+            if (is_string($key) && preg_match('/^[A-H][b#]?m?$/', $key)) {
+                $fill->execute([$key, (string) $songId]);
+            }
+        }
+        $db->exec("UPDATE songs SET music_key = '' WHERE music_key IS NULL");
+        $db->commit();
+    } catch (Throwable $e) {
+        $db->rollBack();
+        error_log('music_key fill failed: ' . $e->getMessage());
+    }
 }
 
 function files_dir(): string
@@ -775,6 +812,7 @@ function song_to_api(array $row, ?array $lists = null): array
         // Also sanitized on output: rows written before the sanitizer existed
         // would otherwise reach Single.vue's v-html unchanged.
         'copyright' => sanitize_copyright_html((string) ($row['copyright'] ?? '')),
+        'musicKey' => (string) ($row['music_key'] ?? ''),
         'notePages' => $notePages,
     ];
     $pageCount = detected_note_page_count($notePages);
@@ -830,6 +868,9 @@ function sanitize_song(array $input): array
     }
     if (isset($input['copyright']) && is_string($input['copyright'])) {
         $song['copyright'] = sanitize_copyright_html($input['copyright']);
+    }
+    if (isset($input['musicKey']) && is_string($input['musicKey'])) {
+        $song['music_key'] = mb_substr(trim(strip_tags($input['musicKey'])), 0, 20);
     }
     if (array_key_exists('slides', $input)) {
         $song['slides_json'] = json_encode(

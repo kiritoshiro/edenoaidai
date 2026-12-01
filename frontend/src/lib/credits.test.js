@@ -202,3 +202,40 @@ test('index tolerates non-array input', () => {
     assert.deepEqual(buildCreditIndex(null), []);
     assert.deepEqual(buildCreditIndex(undefined), []);
 });
+
+test('limits the index to one role', () => {
+    const songs = [
+        { songId: '1', copyright: 'Jono Petraičio tekstas<br>Ona Kazlauskienė muzika' },
+        { songId: '2', copyright: 'Jono Petraičio tekstas ir muzika' },
+    ];
+    const music = buildCreditIndex(songs, { role: 'music' });
+    assert.deepEqual(
+        music.map(entry => [entry.name, entry.songIds]).sort(),
+        [['Jono Petraičio', ['2']], ['Ona Kazlauskienė', ['1']]],
+    );
+    const text = buildCreditIndex(songs, { role: 'text' });
+    assert.deepEqual(text.map(entry => [entry.name, entry.songIds]), [['Jono Petraičio', ['1', '2']]]);
+});
+
+test('folds a misspelt name into the more often credited spelling', () => {
+    const songs = [
+        { songId: '1', copyright: 'Dariaus Kudirkos aranžuotė' },
+        { songId: '2', copyright: 'Dariaus Kudirkos aranžuotė' },
+        { songId: '5', copyright: 'Dariaus Kudirkos aranžuotė' },
+        { songId: '3', copyright: 'Dariaus Kurdikos aranžuotė' },
+        { songId: '4', copyright: 'M . Towne muzika' },
+    ];
+    const names = buildCreditIndex(songs).map(entry => [entry.name, entry.songIds]);
+    assert.deepEqual(names, [
+        ['Dariaus Kudirkos', ['1', '2', '3', '5']],
+        ['M. Towne', ['4']],
+    ]);
+});
+
+test('keeps similar names apart without a clearly usual spelling', () => {
+    const songs = [
+        { songId: '1', copyright: 'John Smithson muzika' },
+        { songId: '2', copyright: 'Joan Smithson muzika' },
+    ];
+    assert.equal(buildCreditIndex(songs).length, 2);
+});

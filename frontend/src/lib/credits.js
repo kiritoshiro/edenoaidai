@@ -138,7 +138,8 @@ function extractNames(remainder) {
         // ("Jim ir Ann Mills"), and splitting would invent a "Jim Mills"
         // that the source never claimed.
         .split(',')
-        .map(part => part.replace(/\s+/gu, ' ').trim())
+        // "M . Towne" -> "M. Towne"
+        .map(part => part.replace(/\s+/gu, ' ').replace(/ \./gu, '.').trim())
         .filter(looksLikePerson);
 }
 
@@ -192,6 +193,22 @@ function indexKey(name) {
     return name.replace(/[‐-―]/gu, '-').toLocaleLowerCase('lt');
 }
 
+function editDistance(left, right) {
+    let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+    for (let i = 1; i <= left.length; i += 1) {
+        const current = [i];
+        for (let j = 1; j <= right.length; j += 1) {
+            current[j] = Math.min(
+                previous[j] + 1,
+                current[j - 1] + 1,
+                previous[j - 1] + (left[i - 1] === right[j - 1] ? 0 : 1),
+            );
+        }
+        previous = current;
+    }
+    return previous[right.length];
+}
+
 function toNominative(name) {
     return name
         .split(/\s+/u)
@@ -218,7 +235,7 @@ function toNominative(name) {
  *
  * @returns {{name: string, roles: string[], songIds: string[], count: number}[]}
  */
-export function buildCreditIndex(songs) {
+export function buildCreditIndex(songs, { role = '', typos = null } = {}) {
     const byName = new Map();
 
     const add = (key, name, roles, songId) => {
@@ -240,6 +257,8 @@ export function buildCreditIndex(songs) {
         if (!songId) return;
 
         parseCredits(song?.copyright).forEach(({ name, roles }) => {
+            // Only this role: "music" keeps who wrote the music of each song
+            if (role && !roles.includes(role)) return;
             add(indexKey(name), name, roles, songId);
         });
     });
@@ -264,6 +283,39 @@ export function buildCreditIndex(songs) {
         // Deliberately not merging spellings: the target holds the
         // nominative form, which is the one to display even when the
         // genitive is the more frequent spelling in the source data.
+        byName.delete(key);
+    });
+
+    // Typos in the source data ("Dariaus Kurdikos" once next to "Dariaus
+    // Kudirkos" 35 times, "Remigjus Rabikauskas" once next to 4): a longer
+    // name at most two letters away from a much more often credited one is
+    // that person.
+    const entries = [...byName.entries()].sort(
+        (left, right) => right[1].songIds.size - left[1].songIds.size,
+    );
+    entries.forEach(([key, entry], index) => {
+        if (key.length < 10 || !byName.has(key)) return;
+        const target = entries
+            .slice(0, index)
+            .find(
+                ([otherKey, other]) =>
+                    byName.has(otherKey) &&
+                    // the usual spelling must be clearly established: two
+                    // people one letter apart ("John"/"Joan Smith") stay apart
+                    other.songIds.size >= 3 &&
+                    other.songIds.size >= 3 * entry.songIds.size &&
+                    Math.abs(otherKey.length - key.length) <= 2 &&
+                    editDistance(otherKey, key) <= 2,
+            );
+        if (!target) return;
+        // Reported to the admin author index, to fix in the song itself
+        typos?.push({
+            spellings: [...entry.spellings.keys()],
+            usual: [...target[1].spellings.entries()].sort((l, r) => r[1] - l[1])[0][0],
+            songIds: [...entry.songIds],
+        });
+        entry.roles.forEach(role => target[1].roles.add(role));
+        entry.songIds.forEach(songId => target[1].songIds.add(songId));
         byName.delete(key);
     });
 

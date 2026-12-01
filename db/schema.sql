@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS songs (
     body MEDIUMTEXT NULL,
     slides_json MEDIUMTEXT NULL,
     copyright TEXT NULL,
+    music_key VARCHAR(20) NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY uq_song_id (song_id)

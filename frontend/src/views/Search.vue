@@ -2,7 +2,7 @@
     <div class="public-page search-page">
         <header class="page-header">
             <h1>Paieška</h1>
-            <p>Ieškokite pagal giesmės numerį, pavadinimą arba žodžius.</p>
+            <p>Ieškokite pagal giesmės numerį, pavadinimą, autorių, tonaciją (pvz. D, Bb, Em) arba žodžius.</p>
         </header>
 
         <search-box v-model="draft" />
@@ -45,10 +45,98 @@
             </div>
         </div>
 
-        <div v-else class="search-page__hint">
-            <span aria-hidden="true">⌕</span>
-            <p>Pradėkite rašyti – rezultatai pasirodys čia.</p>
-        </div>
+        <section v-else class="search-browse" aria-label="Naršyti">
+            <div class="search-browse__tabs" role="group" aria-label="Naršyti pagal">
+                <button
+                    v-for="tab in browseTabs"
+                    :key="tab.id"
+                    type="button"
+                    class="search-browse__tab"
+                    :class="{ 'is-active': browseTab === tab.id }"
+                    :aria-pressed="browseTab === tab.id"
+                    @click="browseTab = tab.id"
+                >
+                    {{ tab.label }}
+                </button>
+            </div>
+
+            <template v-if="browseTab === 'keys'">
+                <p class="search-browse__note">
+                    Natų tonacija pagal ženklus prie rakto (diezai ♯, bemoliai ♭).
+                </p>
+                <div class="search-browse__chips">
+                    <button
+                        v-for="group in keyGroups"
+                        :key="group.key"
+                        type="button"
+                        class="search-browse__chip"
+                        :class="{ 'is-active': selectedKey === group.key }"
+                        :aria-pressed="selectedKey === group.key"
+                        @click="toggleKey(group.key)"
+                    >
+                        <strong>{{ group.name }}</strong>
+                        <small>{{ group.signature }} · {{ group.songs.length }}</small>
+                    </button>
+                </div>
+                <section v-if="selectedKeyGroup" class="search-results__group">
+                    <h2 class="search-results__heading">
+                        {{ selectedKeyGroup.name }} ({{ selectedKeyGroup.signature }})
+                        <span>{{ selectedKeyGroup.songs.length }}</span>
+                    </h2>
+                    <list :songs="selectedKeyGroup.songs" />
+                </section>
+            </template>
+
+            <template v-else>
+                <div class="search-browse__roles" role="group" aria-label="Autorystė">
+                    <button
+                        v-for="option in roleOptions"
+                        :key="option.id"
+                        type="button"
+                        class="search-browse__tab search-browse__tab--small"
+                        :class="{ 'is-active': authorRole === option.id }"
+                        :aria-pressed="authorRole === option.id"
+                        @click="authorRole = option.id"
+                    >
+                        {{ option.label }}
+                    </button>
+                </div>
+                <input
+                    v-model="authorFilter"
+                    class="search-browse__filter"
+                    type="search"
+                    placeholder="Filtruoti autorius"
+                    aria-label="Filtruoti autorius"
+                />
+                <div class="search-browse__authors">
+                    <button
+                        v-for="author in shownAuthors"
+                        :key="author.name"
+                        type="button"
+                        class="search-browse__author"
+                        :class="{ 'is-active': selectedAuthor === author.name }"
+                        :aria-pressed="selectedAuthor === author.name"
+                        @click="toggleAuthor(author.name)"
+                    >
+                        <span class="search-browse__author-name">
+                            {{ author.name }}
+                            <small>{{ roleText(author.roles) }}</small>
+                        </span>
+                        <small>{{ author.count }}</small>
+                    </button>
+                </div>
+                <section v-if="selectedAuthorSongs.length" class="search-results__group">
+                    <h2 class="search-results__heading">
+                        {{ selectedAuthor }}
+                        <template v-if="authorRole">
+                            – {{ roleOptions.find(option => option.id === authorRole).label.toLowerCase() }}
+                        </template>
+                        <span>{{ selectedAuthorSongs.length }}</span>
+                    </h2>
+                    <list :songs="selectedAuthorSongs" />
+                </section>
+            </template>
+        </section>
     </div>
 </template>
 
@@ -58,6 +146,19 @@ import SearchBox from '../components/SearchBox.vue';
 import { DATA_UPDATED_EVENT } from '../lib/dataSync';
 import { debounce } from '../lib/debounce.js';
 import { createSongSearchResults } from '../lib/songSearch.js';
+import { groupSongsByKey } from '../lib/musicKeys.js';
+import { buildCreditIndex } from '../lib/credits.js';
+
+// Who wrote what: the roles the credits name ("tekstas", "muzika", "vertė", "aranžuotė")
+const ROLE_NAMES = {
+    text: 'žodžiai',
+    music: 'muzika',
+    translation: 'vertimas',
+    arrangement: 'aranžuotė',
+};
+
+const NAME_COLLATOR = new Intl.Collator('lt', { sensitivity: 'base' });
+const SONG_COLLATOR = new Intl.Collator('lt', { numeric: true });
 
 export default {
     name: 'Search',
@@ -80,13 +181,58 @@ export default {
             results: [],
             searchRequestId: 0,
             searchedAt: null,
+            // Browsing while the box is empty: by key or by author
+            allSongs: [],
+            browseTabs: [
+                { id: 'keys', label: 'Tonacijos' },
+                { id: 'authors', label: 'Autoriai' },
+            ],
+            browseTab: 'keys',
+            selectedKey: '',
+            selectedAuthor: '',
+            authorFilter: '',
+            authorRole: '',
+            roleOptions: [
+                { id: '', label: 'Visi' },
+                { id: 'text', label: 'Žodžių autoriai' },
+                { id: 'music', label: 'Muzikos autoriai' },
+                { id: 'translation', label: 'Vertėjai' },
+                { id: 'arrangement', label: 'Aranžuotojai' },
+            ],
         };
     },
     computed: {
+        keyGroups() {
+            return groupSongsByKey(this.allSongs);
+        },
+        selectedKeyGroup() {
+            return this.keyGroups.find(group => group.key === this.selectedKey) || null;
+        },
+        authors() {
+            return buildCreditIndex(this.allSongs, { role: this.authorRole }).sort((left, right) =>
+                NAME_COLLATOR.compare(left.name, right.name),
+            );
+        },
+        shownAuthors() {
+            const filter = this.authorFilter.trim().toLocaleLowerCase('lt');
+            return filter
+                ? this.authors.filter(author =>
+                      author.name.toLocaleLowerCase('lt').includes(filter),
+                  )
+                : this.authors;
+        },
+        selectedAuthorSongs() {
+            const author = this.authors.find(entry => entry.name === this.selectedAuthor);
+            if (!author) return [];
+            const ids = new Set(author.songIds);
+            return this.allSongs.filter(song => ids.has(String(song.songId)));
+        },
         resultGroups() {
             const groups = [
                 { type: 'number', label: 'Pagal numerį' },
                 { type: 'title', label: 'Pagal pavadinimą' },
+                { type: 'author', label: 'Pagal autorių' },
+                { type: 'key', label: 'Pagal tonaciją' },
                 { type: 'content', label: 'Giesmės žodžiuose' },
             ];
 
@@ -164,7 +310,30 @@ export default {
                 query ? { name: 'search', params: { query } } : { name: 'search' },
             );
         },
+        toggleKey(key) {
+            this.selectedKey = this.selectedKey === key ? '' : key;
+        },
+        roleText(roles) {
+            return (roles || [])
+                .map(role => ROLE_NAMES[role])
+                .filter(Boolean)
+                .join(', ');
+        },
+        toggleAuthor(name) {
+            this.selectedAuthor = this.selectedAuthor === name ? '' : name;
+        },
+        loadAllSongs() {
+            this.$songs
+                .toArray()
+                .then(songs => {
+                    this.allSongs = (songs || []).sort((left, right) =>
+                        SONG_COLLATOR.compare(String(left.songId), String(right.songId)),
+                    );
+                })
+                .catch(error => console.error(error));
+        },
         searchSongs() {
+            this.loadAllSongs();
             this.searchedAt = localStorage.getItem('lastInstall');
             const search = (this.query || '').trim();
             const requestId = ++this.searchRequestId;
@@ -193,6 +362,122 @@ export default {
 </script>
 
 <style lang="scss">
+.search-browse {
+    display: grid;
+    gap: 14px;
+    margin-top: 6px;
+
+    &__tabs {
+        display: flex;
+        gap: 6px;
+    }
+
+    &__tab {
+        padding: 7px 14px;
+        border: 1px solid var(--app-border);
+        border-radius: 999px;
+        color: var(--app-text);
+        background: var(--app-surface);
+        font: inherit;
+        font-weight: 650;
+        cursor: pointer;
+
+        &.is-active {
+            border-color: var(--app-accent);
+            color: var(--app-accent-strong);
+            background: var(--app-accent-soft);
+        }
+    }
+
+    &__roles {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    &__tab--small {
+        padding: 5px 11px;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    &__author-name {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        min-width: 0;
+    }
+
+    &__note {
+        margin: 0 4px;
+        color: var(--app-muted);
+        font-size: 13px;
+    }
+
+    &__chips {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+        gap: 8px;
+    }
+
+    &__chip,
+    &__author {
+        display: flex;
+        border: 1px solid var(--app-border);
+        border-radius: 10px;
+        color: var(--app-text);
+        background: var(--app-surface);
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+
+        small {
+            color: var(--app-muted);
+            font-variant-numeric: tabular-nums;
+        }
+
+        &.is-active {
+            border-color: var(--app-accent);
+            background: var(--app-accent-soft);
+        }
+    }
+
+    &__chip {
+        flex-direction: column;
+        gap: 2px;
+        padding: 9px 11px;
+
+        strong {
+            font-size: 15px;
+        }
+    }
+
+    &__filter {
+        width: 100%;
+        padding: 9px 12px;
+        border: 1px solid var(--app-border);
+        border-radius: 10px;
+        color: var(--app-text);
+        background: var(--app-surface);
+        font: inherit;
+    }
+
+    &__authors {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 6px;
+        max-height: 360px;
+        overflow-y: auto;
+    }
+
+    &__author {
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 11px;
+    }
+}
+
 .search-page {
     &__count {
         margin: -5px 4px 12px;

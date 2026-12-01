@@ -140,6 +140,15 @@
                 <span>Autorystė (copyright)</span>
                 <input v-model="song.copyright" class="adm-input" />
             </label>
+            <label class="adm-field">
+                <span>Tonacija (natų)</span>
+                <input
+                    v-model="song.musicKey"
+                    class="adm-input"
+                    maxlength="20"
+                    placeholder="pvz. D, Bb, Em"
+                />
+            </label>
             <div class="adm-field">
                 <span>Įrašų tipai (audio)</span>
                 <p class="adm-file-note">
@@ -416,6 +425,7 @@ export default {
                     body: '',
                     slides: [createSlide()],
                     copyright: '',
+                    musicKey: '',
                     lists: [],
                 };
             } else {
@@ -498,6 +508,7 @@ export default {
                 body: brToNewlines(song.body),
                 slides: slidesFromSong(song),
                 copyright: song.copyright || '',
+                musicKey: song.musicKey || '',
                 lists: Array.isArray(song.lists) ? [...song.lists] : [],
             };
         },
