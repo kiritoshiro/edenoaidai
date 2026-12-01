@@ -118,6 +118,7 @@
                             :key="author.name"
                             type="button"
                             class="search-browse__author"
+                            :data-author="author.name"
                             :class="{ 'is-active': selectedAuthor === author.name }"
                             :aria-pressed="selectedAuthor === author.name"
                             @click="toggleAuthor(author.name)"
@@ -137,6 +138,7 @@
                 >
                     <button
                         type="button"
+                        ref="authorBack"
                         class="search-browse__back"
                         @click="backToAuthors"
                     >
@@ -275,6 +277,14 @@ export default {
         },
     },
     watch: {
+        authorRole() {
+            // A role that hides the picked author drops the pick, so it can't
+            // come back unasked when the role changes again
+            if (this.selectedAuthor && !this.selectedAuthorSongs.length) {
+                this.selectedAuthor = '';
+                this.authorListScroll = 0;
+            }
+        },
         // The prop only follows the search route, so opening a song from
         // the results no longer re-runs the whole search in the background.
         query(value) {
@@ -351,12 +361,20 @@ export default {
                 if (element && element.getBoundingClientRect().top < 0) {
                     element.scrollIntoView({ block: 'start' });
                 }
+                // The clicked button is gone; keep keyboard focus nearby
+                this.$refs.authorBack?.focus({ preventScroll: true });
             });
         },
         backToAuthors() {
+            const name = this.selectedAuthor;
             this.selectedAuthor = '';
             // Back to the same place in the list, so no scrolling through it again
-            this.$nextTick(() => window.scrollTo(0, this.authorListScroll));
+            this.$nextTick(() => {
+                window.scrollTo(0, this.authorListScroll);
+                [...this.$el.querySelectorAll('.search-browse__author')]
+                    .find(button => button.dataset.author === name)
+                    ?.focus({ preventScroll: true });
+            });
         },
         loadAllSongs() {
             this.$songs
