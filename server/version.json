@@ -1,9 +1,9 @@
 {
-  "sha": "af3bd2e536b8451503c4e1eb19e58e093a6a96b1",
-  "shortSha": "af3bd2e",
+  "sha": "f7df9b7ec942b70960980ac26d6b58982bfd9aa1",
+  "shortSha": "f7df9b7",
   "branch": "HEAD",
-  "message": "Version lyric timing files so corrected ones get past caches",
-  "date": "2026-12-01T16:35:37+02:00",
+  "message": "Re-import once when stored recording types lack sync versions",
+  "date": "2026-12-01T16:44:36+02:00",
   "dirty": false,
-  "builtAt": "2026-12-01T14:35:51.742Z"
+  "builtAt": "2026-12-01T14:44:43.561Z"
 }
