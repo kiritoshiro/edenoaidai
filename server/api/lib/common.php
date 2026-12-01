@@ -1183,6 +1183,23 @@ function audio_file_versions(string $type): array
     return $versions;
 }
 
+// { <songId>: <mtime> } of the lyric timings next to the recordings
+// (<song>.sync.json). The app puts this version in the timing file's URL, so a
+// changed file gets a new URL past Cloudflare and browser caches (the file is
+// replaced without its MP3 when only the timings are corrected).
+function sync_file_versions(string $type): array
+{
+    $folder = audio_dir() . "/$type";
+    $versions = [];
+    foreach ((is_dir($folder) ? scandir($folder) : false) ?: [] as $file) {
+        if (!str_ends_with(strtolower($file), '.sync.json') || !is_file("$folder/$file")) {
+            continue;
+        }
+        $versions[trim(substr($file, 0, -strlen('.sync.json')))] = (int) filemtime("$folder/$file");
+    }
+    return $versions;
+}
+
 // ─── Vieši JSON (db.json / tracks.json pavidalas kaip anksčiau) ──────
 // Only fields are added here; installed older clients read the rest as is.
 // noteVersions and versions are kept out of the admin backup.
@@ -1203,6 +1220,10 @@ function build_public_tracks(PDO $db): array
         $track = track_to_api($db, $row);
         $track['versions'] = (object) array_intersect_key(
             audio_file_versions($track['name']),
+            array_flip($track['tracks']),
+        );
+        $track['syncVersions'] = (object) array_intersect_key(
+            sync_file_versions($track['name']),
             array_flip($track['tracks']),
         );
         return $track;

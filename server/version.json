@@ -1,9 +1,9 @@
 {
-  "sha": "06b59bba9adaa0927f2350b440dfd400d5730e2a",
-  "shortSha": "06b59bb",
+  "sha": "ebece0127a09f0f6a6d6b5c5a93659443d1782c9",
+  "shortSha": "ebece01",
   "branch": "feature/search-browse-collapsed",
-  "message": "Search: keep keyboard focus and drop a hidden author pick",
-  "date": "2026-12-01T16:20:12+02:00",
-  "dirty": false,
-  "builtAt": "2026-12-01T14:20:15.517Z"
+  "message": "Rebuild server/ for the review fixes",
+  "date": "2026-12-01T16:20:15+02:00",
+  "dirty": true,
+  "builtAt": "2026-12-01T16:52:37.429Z"
 }

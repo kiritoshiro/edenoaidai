@@ -5,9 +5,12 @@
 // block.text.split('\n'), words = [[first char, end char, start]] in that line.
 // A missing or unusable file simply means no highlight.
 
-export function lyricSyncUrl(audioBase, type, songId) {
+// version = the file's mtime from tracks.json (syncVersions): a corrected file
+// gets a new URL, so Cloudflare and the browser cannot serve the old one.
+export function lyricSyncUrl(audioBase, type, songId, version = '') {
     if (!type || !songId) return '';
-    return `${audioBase}/${encodeURIComponent(type)}/${encodeURIComponent(songId)}.sync.json`;
+    const url = `${audioBase}/${encodeURIComponent(type)}/${encodeURIComponent(songId)}.sync.json`;
+    return version ? `${url}?v=${encodeURIComponent(version)}` : url;
 }
 
 function normalizeWords(words, length) {

@@ -40,19 +40,25 @@ export function buildSongRows(songs, trackLists, favoriteIds = new Set()) {
 }
 
 export function buildTrackTypes(trackLists) {
-    return trackLists.map(({ name, label, icon, versions }) => ({
+    return trackLists.map(({ name, label, icon, versions, syncVersions }) => ({
         name,
         label: label || name,
         icon: icon || null,
         versions: versions && typeof versions === 'object' ? versions : {},
+        syncVersions: syncVersions && typeof syncVersions === 'object' ? syncVersions : {},
     }));
 }
 
 // { <type>: { <songId>: <mtime> } } for the audio URLs of one song view
-export function audioVersionsByType(trackTypes) {
+export function audioVersionsByType(trackTypes, field = 'versions') {
     return Object.fromEntries(
         (Array.isArray(trackTypes) ? trackTypes : [])
             .filter(type => type?.name)
-            .map(type => [type.name, type.versions || {}]),
+            .map(type => [type.name, type[field] || {}]),
     );
+}
+
+// The same for the lyric timing files (<song>.sync.json) next to the MP3s
+export function syncVersionsByType(trackTypes) {
+    return audioVersionsByType(trackTypes, 'syncVersions');
 }

@@ -1,4 +1,4 @@
-import { db, isInstalled, setTrackTypes } from '../db';
+import { db, getTrackTypes, isInstalled, setTrackTypes } from '../db';
 import { config } from './config';
 import { buildSongRows, buildTrackTypes } from './dataRows';
 import { createExclusive } from './exclusive';
@@ -118,11 +118,15 @@ export function checkForDataUpdate({ force = false } = {}) {
 }
 
 // An older app may have stored this data version through its narrower field
-// list (no musicKey): import again once, or key browsing stays empty until
-// the next change on the server.
+// list (no musicKey on songs, no syncVersions on recording types; the first
+// load after a deploy still runs the old app): import again once, or key
+// browsing stays empty and the lyric timings keep their unversioned URLs
+// until the next change on the server.
 async function rowsMissFields() {
+    const has = (item, field) => Object.prototype.hasOwnProperty.call(item, field);
+    if (getTrackTypes().some(type => type && !has(type, 'syncVersions'))) return true;
     const row = await db.songs.limit(1).first();
-    return Boolean(row) && !Object.prototype.hasOwnProperty.call(row, 'musicKey');
+    return Boolean(row) && !has(row, 'musicKey');
 }
 
 async function updateData() {
