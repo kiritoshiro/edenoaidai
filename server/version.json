@@ -1,9 +1,9 @@
 {
-  "sha": "442131f9f3bdc12ad3a31ad87791067844fe6829",
-  "shortSha": "442131f",
-  "branch": "feature/search-key-author",
-  "message": "Fix Codex review findings on key/author search",
-  "date": "2026-12-01T12:17:14+02:00",
-  "dirty": true,
-  "builtAt": "2026-12-01T11:30:39.648Z"
+  "sha": "af3bd2e536b8451503c4e1eb19e58e093a6a96b1",
+  "shortSha": "af3bd2e",
+  "branch": "HEAD",
+  "message": "Version lyric timing files so corrected ones get past caches",
+  "date": "2026-12-01T16:35:37+02:00",
+  "dirty": false,
+  "builtAt": "2026-12-01T14:35:51.742Z"
 }

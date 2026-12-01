@@ -1145,7 +1145,7 @@
 <script>
 import { getTrackTypes } from '../db';
 import { config } from '../lib/config';
-import { audioVersionsByType } from '../lib/dataRows';
+import { audioVersionsByType, syncVersionsByType } from '../lib/dataRows';
 import { DATA_UPDATED_EVENT } from '../lib/dataSync';
 import { lyricsToPlainText } from '../lib/lyrics';
 import {
@@ -1303,8 +1303,11 @@ export default {
             selectedAudioType: '',
             audioTypesSongId: '',
             audioVersions: audioVersionsByType(getTrackTypes()),
+            // Versions of the lyric timing files (<song>.sync.json), in their URL
+            syncVersions: syncVersionsByType(getTrackTypes()),
             // Newer versions held back while a recording is in use
             pendingAudioVersions: null,
+            pendingSyncVersions: null,
             audioPlaying: false,
             audioCurrentTime: 0,
             audioDuration: 0,
@@ -1416,7 +1419,7 @@ export default {
         syncFilesKey() {
             const songId = this.song?.songId || '';
             return `${songId}|${this.audioTypes
-                .map(type => `${type}@${this.audioVersions[type]?.[songId] ?? ''}`)
+                .map(type => `${type}@${this.audioVersions[type]?.[songId] ?? ''}.${this.syncVersions[type]?.[songId] ?? ''}`)
                 .join('|')}`;
         },
         // Recordings that come with lyric timings (the piano recordings made
@@ -3105,7 +3108,10 @@ body.light .zone{color:rgba(46,32,13,.72)}
                 this.syncFilesSongId = songId;
                 this.audioTypePicked = false;
             }
-            const versionOf = type => String(this.audioVersions[type]?.[songId] ?? '');
+            // A recording and its timings change together, or the timings alone
+            const syncVersionOf = type => String(this.syncVersions[type]?.[songId] ?? '');
+            const versionOf = type =>
+                `${this.audioVersions[type]?.[songId] ?? ''}.${syncVersionOf(type)}`;
             await Promise.all(
                 this.audioTypes
                     .filter(
@@ -3118,7 +3124,7 @@ body.light .zone{color:rgba(46,32,13,.72)}
                         let data = null;
                         try {
                             const response = await fetch(
-                                lyricSyncUrl(config.audioBase, type, songId),
+                                lyricSyncUrl(config.audioBase, type, songId, syncVersionOf(type)),
                                 { cache: 'no-cache' },
                             );
                             // A missing file may come back as the app page: not JSON
@@ -3367,17 +3373,23 @@ body.light .zone{color:rgba(46,32,13,.72)}
         applyPendingAudioVersions() {
             if (!this.pendingAudioVersions) return;
             this.audioVersions = this.pendingAudioVersions;
+            this.syncVersions = this.pendingSyncVersions || this.syncVersions;
             this.pendingAudioVersions = null;
+            this.pendingSyncVersions = null;
         },
         // A background update imported new data while this song is open
         onDataUpdated() {
             const versions = audioVersionsByType(getTrackTypes());
+            const syncVersions = syncVersionsByType(getTrackTypes());
             const audio = this.$refs.audioElement;
             if (audio && (!audio.paused || audio.currentTime > 0)) {
                 this.pendingAudioVersions = versions;
+                this.pendingSyncVersions = syncVersions;
             } else {
                 this.audioVersions = versions;
+                this.syncVersions = syncVersions;
                 this.pendingAudioVersions = null;
+                this.pendingSyncVersions = null;
             }
             this.fetchSongIds();
             this.fetchTrackLabels();

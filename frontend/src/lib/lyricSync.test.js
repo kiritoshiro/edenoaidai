@@ -50,6 +50,10 @@ test('builds the URL next to the MP3', () => {
         '/files/audio/piano-natos/27%20A.sync.json',
     );
     assert.equal(lyricSyncUrl('/files/audio', '', '7'), '');
+    assert.equal(
+        lyricSyncUrl('/files/audio', 'piano-natos', '27 A', 1796126431),
+        '/files/audio/piano-natos/27%20A.sync.json?v=1796126431',
+    );
 });
 
 test('finds the sung line and word, nothing in the intro or between verses', () => {
