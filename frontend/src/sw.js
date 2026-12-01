@@ -6,7 +6,7 @@ import {
     precacheAndRoute,
 } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
-import { CacheFirst, NetworkOnly, StaleWhileRevalidate } from 'workbox-strategies';
+import { CacheFirst, NetworkFirst, NetworkOnly, StaleWhileRevalidate } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import {
@@ -26,6 +26,20 @@ cleanupOutdatedCaches();
 registerRoute(
     new NavigationRoute(createHandlerBoundToURL('index.html'), {
         denylist: [/^\/api\//, /^\/files\//, /^\/public\//],
+    }),
+);
+
+// Lyric timings next to the recordings (<song>.sync.json) – tiny, so always
+// ask the server first (a replaced recording comes with new timings) and keep
+// an offline copy. Registered before the NetworkOnly rule for all other JSON below.
+registerRoute(
+    ({ url }) =>
+        url.pathname.includes('/files/audio/') &&
+        url.pathname.endsWith('.sync.json'),
+    new NetworkFirst({
+        cacheName: 'lyric-sync-v1',
+        networkTimeoutSeconds: 4,
+        plugins: [new CacheableResponsePlugin({ statuses: [200] })],
     }),
 );
 

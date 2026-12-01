@@ -45,7 +45,7 @@
 
             <div class="icons">
                 <router-link
-                    v-for="type in song.lists"
+                    v-for="type in orderedTypes(song)"
                     :key="type"
                     class="icons__choice"
                     :to="{
@@ -93,6 +93,14 @@ export default {
         this.tryScrollToLast();
     },
     methods: {
+        // The sync recording (the default one) goes last, at the right end
+        orderedTypes(song) {
+            const lists = Array.isArray(song?.lists) ? song.lists : [];
+            return [
+                ...lists.filter(type => type !== 'piano-natos'),
+                ...lists.filter(type => type === 'piano-natos'),
+            ];
+        },
         matchFor(song) {
             return this.searchMatches[String(song?.songId || '')] || null;
         },
@@ -155,32 +163,36 @@ export default {
 
     &__main {
         display: grid;
-        grid-template-columns: 58px minmax(0, 1fr);
+        grid-template-columns: 74px minmax(0, 1fr);
         align-items: center;
         align-self: stretch;
         color: var(--app-text);
         text-decoration: none;
     }
 
+    // The number fills the card's whole left edge as one tinted block
+    // (the card's rounded corners and overflow clip it)
     &__number {
-        display: inline-flex;
-        min-width: 42px;
-        min-height: 42px;
+        display: flex;
+        align-self: stretch;
         align-items: center;
         justify-content: center;
-        justify-self: center;
-        padding: 4px 7px;
-        border-radius: 12px;
+        margin: 7px 0 7px 7px;
+        padding: 0 2px;
+        border-radius: 11px;
+        border-right: 1px solid var(--app-border);
+        border-radius: 0;
         color: var(--app-accent-strong);
-        background: var(--app-accent-soft);
-        font-size: 15px;
-        font-weight: 800;
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 20px;
+        font-weight: 700;
         font-variant-numeric: tabular-nums;
+        white-space: nowrap;
     }
 
     &__copy {
         min-width: 0;
-        padding: 12px 8px 12px 2px;
+        padding: 12px 8px 12px 14px;
     }
 
     &__title {
@@ -272,18 +284,17 @@ export default {
         border-radius: 14px;
 
         &__main {
-            grid-template-columns: 52px minmax(0, 1fr);
+            grid-template-columns: 68px minmax(0, 1fr);
         }
 
         &__number {
-            min-width: 38px;
-            min-height: 38px;
-            font-size: 14px;
+            font-size: 18px;
         }
 
         &__copy {
             padding-top: 10px;
             padding-bottom: 10px;
+            padding-left: 12px;
         }
 
         &__title {

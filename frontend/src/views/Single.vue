@@ -100,61 +100,67 @@
             }"
         >
             <section
+                ref="audioPanel"
                 class="song-audio song-panel"
                 :class="{ 'song-audio--empty': !audioTypes.length }"
                 aria-labelledby="song-audio-title"
             >
                 <div class="song-audio__header">
-                    <label class="song-audio__selector" for="song-audio-type">
-                        <span id="song-audio-title">Garso įrašo tipas</span>
-                        <select
-                            id="song-audio-type"
-                            v-model="selectedAudioType"
-                            :disabled="!audioTypes.length"
-                        >
-                            <option v-if="!audioTypes.length" value="">
-                                Garso įrašų nėra
-                            </option>
-                            <option
-                                v-for="type in audioTypes"
-                                :key="type"
-                                :value="type"
-                            >
-                                {{ audioTypeLabel(type) }}
-                            </option>
-                        </select>
-                    </label>
+                    <div class="song-audio__selector">
+                        <span id="song-audio-title">Garso įrašas</span>
+                        <strong class="song-audio__current">
+                            <span>{{ audioTypes.length ? audioTypeLabel(selectedAudioType) : 'Garso įrašų nėra' }}</span>
+                            <em v-if="syncTypes.includes(selectedAudioType)" class="song-audio__sync-badge">sinchronizuotas</em>
+                        </strong>
+                    </div>
                     <div
                         v-if="audioTypes.length > 1"
                         class="song-audio__types"
+                        role="group"
                         aria-label="Garso įrašo versija"
                     >
                         <button
-                            v-for="type in audioTypes"
+                            v-for="type in orderedAudioTypes"
                             :key="type"
                             type="button"
                             class="song-audio__type"
-                            :class="{ 'is-selected': selectedAudioType === type }"
+                            :class="{
+                                'is-selected': selectedAudioType === type,
+                                'is-singalong': syncTypes.includes(type),
+                            }"
                             :aria-pressed="selectedAudioType === type"
-                            :aria-label="`Pasirinkti: ${audioTypeLabel(type)}`"
-                            :title="audioTypeLabel(type)"
-                            @click="selectedAudioType = type"
+                            :aria-label="`Pasirinkti: ${audioOptionLabel(type)}`"
+                            :title="audioOptionLabel(type)"
+                            @click="pickAudioType(type)"
                         >
                             <span class="song-audio__type-icon" aria-hidden="true">
                                 <song-icon :name="type" />
                             </span>
+                            <span
+                                v-if="syncTypes.includes(type)"
+                                class="song-audio__singalong-badge"
+                                aria-hidden="true"
+                                >Aa</span
+                            >
                         </button>
                     </div>
                     <div
                         v-else-if="audioTypes.length === 1"
                         class="song-audio__type song-audio__type--single is-selected"
+                        :class="{ 'is-singalong': syncTypes.includes(audioTypes[0]) }"
                         role="img"
-                        :aria-label="audioTypeLabel(audioTypes[0])"
-                        :title="audioTypeLabel(audioTypes[0])"
+                        :aria-label="audioOptionLabel(audioTypes[0])"
+                        :title="audioOptionLabel(audioTypes[0])"
                     >
                         <span class="song-audio__type-icon" aria-hidden="true">
                             <song-icon :name="audioTypes[0]" />
                         </span>
+                        <span
+                            v-if="syncTypes.includes(audioTypes[0])"
+                            class="song-audio__singalong-badge"
+                            aria-hidden="true"
+                            >Aa</span
+                        >
                     </div>
                 </div>
 
@@ -200,6 +206,11 @@
                             <span class="song-audio__time">{{ formatMediaTime(audioCurrentTime) }}</span>
                             <span class="song-audio__time">{{ formatMediaTime(audioDuration) }}</span>
                         </div>
+                        <!-- What is being sung now, also here when the lyrics are scrolled away below -->
+                        <p v-if="lyricSync && currentSectionName" class="song-audio__sung">
+                            <strong>{{ currentSectionName }}</strong>
+                            <span v-if="sungLineText"> · {{ sungLineText }}</span>
+                        </p>
                     </div>
                     <div
                         ref="volumeControl"
@@ -296,9 +307,97 @@
         </div>
 
         <article class="song-lyrics song-panel" aria-labelledby="song-lyrics-title">
+            <Teleport to="body">
+            <div
+                v-if="lyricSync && playerOffscreen"
+                class="song-mini-player"
+                role="region"
+                aria-label="Grotuvas"
+            >
+                <button
+                    type="button"
+                    class="song-mini-player__play"
+                    :aria-label="audioPlaying ? 'Pristabdyti įrašą' : 'Paleisti įrašą'"
+                    @click="toggleAudio"
+                >
+                    {{ audioPlaying ? '❚❚' : '▶' }}
+                </button>
+                <div class="song-mini-player__info">
+                    <strong>{{ song.songId }} · {{ currentSectionName || song.title }}</strong>
+                    <span v-if="sungLineText" class="song-mini-player__words">{{ sungLineText }}</span>
+                    <input
+                        type="range"
+                        min="0"
+                        :max="audioDuration || 0"
+                        step="0.1"
+                        :value="audioCurrentTime"
+                        :disabled="!audioDuration"
+                        aria-label="Įrašo pozicija"
+                        @input="seekAudio"
+                    />
+                </div>
+                <span class="song-mini-player__time">
+                    {{ formatMediaTime(audioCurrentTime) }} / {{ formatMediaTime(audioDuration) }}
+                </span>
+            </div>
+            <button
+                v-if="lyricSync && audioPlaying && !followingLyrics && sungLineOffscreen"
+                type="button"
+                class="song-lyrics__back"
+                :class="{ 'is-raised': playerOffscreen }"
+                @click="resumeFollowing"
+            >
+                ↓ Grįžti prie giedamos vietos
+            </button>
+            </Teleport>
             <header class="song-lyrics__header">
-                <h2 id="song-lyrics-title">Giesmės žodžiai</h2>
-                <div class="song-lyrics__text-size" aria-label="Teksto dydis">
+                <h2 v-if="!imageUrls.length" id="song-lyrics-title">Giesmės žodžiai</h2>
+                <div
+                    v-else
+                    id="song-lyrics-title"
+                    class="song-lyrics__tabs"
+                    role="tablist"
+                    aria-label="Rodyti"
+                >
+                    <button
+                        type="button"
+                        role="tab"
+                        :class="{ 'is-selected': syncView === 'text' }"
+                        :aria-selected="syncView === 'text'"
+                        @click="syncView = 'text'"
+                    >
+                        Giesmės žodžiai
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        :class="{ 'is-selected': syncView === 'sheet' }"
+                        :aria-selected="syncView === 'sheet'"
+                        @click="syncView = 'sheet'"
+                    >
+                        Natos
+                    </button>
+                </div>
+                <button
+                    v-if="syncTypes.length"
+                    type="button"
+                    class="song-lyrics__follow"
+                    :class="{ 'is-on': lyricSync, 'is-unmapped': !syncMappedInView }"
+                    role="switch"
+                    :aria-checked="Boolean(lyricSync)"
+                    :title="syncMappedInView
+                        ? 'Tekste rodoma, kurį žodį dabar giedoti'
+                        : 'Šių natų sinchronizuoti dar negalima – žiūrėkite tekste'"
+                    @click="toggleSingAlong"
+                >
+                    <span class="song-lyrics__follow-track" aria-hidden="true"></span>
+                    <span>Sinchronizuoti</span>
+                </button>
+                <div
+                    v-if="!showSheetSync"
+                    class="song-lyrics__text-size"
+                    aria-label="Teksto dydis"
+                >
                     <button
                         type="button"
                         aria-label="Mažinti giesmės tekstą"
@@ -317,20 +416,111 @@
                 </div>
             </header>
 
-            <div class="song__body" :style="fontSizeStyle">
+            <div
+                v-if="showSheetSync"
+                ref="lyricsBody"
+                class="song-sync-sheet"
+                :class="{ 'song-image--svg': imageType === 'svg' }"
+            >
+                <div class="song-sync-sheet__toolbar">
+                    <div
+                        v-if="availableNoteFormats.length > 1"
+                        class="image-format-container"
+                        aria-label="Natų formatas"
+                    >
+                        <button
+                            v-for="format in availableNoteFormats"
+                            :key="format"
+                            type="button"
+                            :class="['image-format-button', { selected: imageType === format }]"
+                            @click="selectNoteFormat(format)"
+                        >
+                            {{ noteFormatLabel(format) }}
+                        </button>
+                    </div>
+                    <strong v-else class="song-notes__single-format">
+                        {{ noteFormatLabel(availableNoteFormats[0]) }}
+                    </strong>
+                    <span class="song-sync-sheet__status" :class="{ 'is-on': lyricSync && lyricSync.sheet }">
+                        {{ sheetSyncStatus }}
+                    </span>
+                    <button
+                        type="button"
+                        class="song-sync-sheet__fullscreen"
+                        aria-label="Padidinti natas ir atidaryti per visą ekraną"
+                        title="Padidinti natas"
+                        @click="openNotesFullscreen"
+                    >
+                        ⛶
+                    </button>
+                </div>
+                <div
+                    v-for="(url, index) in imageUrls"
+                    :key="url"
+                    class="song-sync-sheet__page"
+                    @click="seekToSheet($event, notePageIndexes[index])"
+                >
+                    <div v-if="!imageLoaded[index]" class="image-loader"></div>
+                    <img
+                        v-if="!imageErrored[index]"
+                        :src="url"
+                        :alt="`Giesmės ${song.songId} natų ${index + 1} puslapis`"
+                        draggable="false"
+                        @load="imageLoaded[index] = true"
+                        @error="onImageError(index)"
+                    />
+                    <template
+                        v-if="sheetPosition && sheetPosition.page === notePageIndexes[index]"
+                    >
+                        <div class="song-sync-sheet__system" :style="sheetSystemStyle">
+                            <span class="song-sync-sheet__label">{{ sheetPosition.section }}</span>
+                        </div>
+                        <!-- not animated: following scrolls to where the line is going -->
+                        <div class="song-sync-sheet__target" :style="sheetSystemStyle"></div>
+                        <div class="song-sync-sheet__bar" :style="sheetBarStyle"></div>
+                    </template>
+                </div>
+            </div>
+            <div
+                v-else
+                ref="lyricsBody"
+                class="song__body"
+                :class="{ 'is-synced': lyricSync }"
+                :style="fontSizeStyle"
+            >
                 <section
                     v-for="(block, index) in readingBlocks"
                     :key="`${block.isChorus ? 'chorus' : 'verse'}-${index}`"
-                    :class="block.isChorus ? 'song-chorus' : 'song-stanza'"
+                    :class="[
+                        block.isChorus ? 'song-chorus' : 'song-stanza',
+                        { 'is-singing': sungLine && sungLine.block === index },
+                    ]"
                 >
-                    <template v-if="block.isChorus">
-                        <span class="song-chorus__label">Priegiesmis</span>
-                        <div class="song-chorus__text">{{ block.text }}</div>
-                    </template>
-                    <template v-else>
-                        <span class="song-stanza__number">{{ block.number }}.</span>
-                        <div class="song-stanza__text">{{ block.text }}</div>
-                    </template>
+                    <span v-if="block.isChorus" class="song-chorus__label">Priegiesmis</span>
+                    <span v-else class="song-stanza__number">{{ block.number }}.</span>
+                    <div :class="block.isChorus ? 'song-chorus__text' : 'song-stanza__text'">
+                        <span
+                            v-for="(line, lineIndex) in block.text.split('\n')"
+                            :key="lineIndex"
+                            class="song-line"
+                            :class="{ 'is-sung': isSungLine(index, lineIndex) }"
+                            @click="seekToLine(index, lineIndex, -1)"
+                            ><template v-if="!line">{{ '\u00a0' }}</template
+                            ><template v-else
+                                ><template
+                                    v-for="(part, partIndex) in lineParts(index, lineIndex, line)"
+                                    :key="partIndex"
+                                    ><span
+                                        v-if="part.word >= 0"
+                                        class="song-word"
+                                        :class="wordClass(index, lineIndex, part.word)"
+                                        @click.stop="seekToLine(index, lineIndex, part.word)"
+                                        >{{ part.text }}</span
+                                    ><template v-else>{{ part.text }}</template></template
+                                ></template
+                            ></span
+                        >
+                    </div>
                 </section>
             </div>
         </article>
@@ -343,87 +533,6 @@
                 Šios giesmės natos yra tik #2 formatu, o ši naršyklė jo nerodo.
                 Atnaujinkite naršyklę ar įrenginio sistemą.
             </p>
-        </section>
-
-        <section v-if="hasNotes" class="song-notes song-panel">
-            <div class="song-notes__summary">
-                <button
-                    type="button"
-                    class="song-notes__main"
-                    :aria-expanded="notesVisible"
-                    @click="notesVisible = !notesVisible"
-                >
-                    <span class="song-notes__icon" aria-hidden="true">♫</span>
-                    <span class="song-notes__copy">
-                        <strong>Natos</strong>
-                        <small>
-                            {{ availableNoteFormats.length }}
-                            natų
-                            {{ availableNoteFormats.length === 1 ? 'formatas' : 'formatai' }}
-                            · {{ imageUrls.length }}
-                            {{ imageUrls.length === 1 ? 'puslapis' : 'puslapiai' }}
-                        </small>
-                    </span>
-                    <span class="song-notes__chevron" aria-hidden="true">⌄</span>
-                </button>
-
-                <button
-                    type="button"
-                    class="song-notes__fullscreen"
-                    aria-label="Padidinti natas ir atidaryti per visą ekraną"
-                    @click="openNotesFullscreen"
-                >
-                    <span class="song-notes__fullscreen-icon" aria-hidden="true">⛶</span>
-                    <span class="song-notes__fullscreen-copy">
-                        <strong>Padidinti natas</strong>
-                        <small>Atidaryti per visą ekraną</small>
-                    </span>
-                </button>
-            </div>
-
-            <div v-show="notesVisible" class="song-notes__content">
-                <div class="song-notes__format-row">
-                    <span>Natų formatas</span>
-                    <div
-                        v-if="availableNoteFormats.length > 1"
-                        class="image-format-container"
-                        aria-label="Natų formatas"
-                    >
-                        <button
-                            v-for="format in availableNoteFormats"
-                            :key="format"
-                            type="button"
-                            :class="[
-                                'image-format-button',
-                                { selected: imageType === format },
-                            ]"
-                            @click="selectNoteFormat(format)"
-                        >
-                            {{ noteFormatLabel(format) }}
-                        </button>
-                    </div>
-                    <strong v-else class="song-notes__single-format">
-                        {{ noteFormatLabel(availableNoteFormats[0]) }}
-                    </strong>
-                </div>
-
-                <div
-                    class="song-image"
-                    :class="{ 'song-image--svg': imageType === 'svg' }"
-                >
-                    <div v-for="(url, index) in imageUrls" :key="url">
-                        <div v-if="!imageLoaded[index]" class="image-loader"></div>
-                        <img
-                            v-if="!imageErrored[index]"
-                            v-show="imageLoaded[index]"
-                            :src="url"
-                            :alt="`Giesmės ${song.songId} natų ${index + 1} puslapis`"
-                            @load="imageLoaded[index] = true"
-                            @error="onImageError(index)"
-                        />
-                    </div>
-                </div>
-            </div>
         </section>
 
         <section
@@ -1039,6 +1148,29 @@ import { config } from '../lib/config';
 import { audioVersionsByType } from '../lib/dataRows';
 import { DATA_UPDATED_EVENT } from '../lib/dataSync';
 import { lyricsToPlainText } from '../lib/lyrics';
+import {
+    lineParts as splitLineParts,
+    lyricSyncUrl,
+    normalizeLyricSync,
+    seekTime,
+    sheetAt,
+    sheetSeekTime,
+    sungAt,
+} from '../lib/lyricSync';
+
+// After the reader scrolls away from the sung line, following starts again
+// once the sung line has been on screen this long without more scrolling.
+const FOLLOW_RESUME_MS = 3000;
+const SCROLL_KEYS = new Set([
+    'ArrowUp',
+    'ArrowDown',
+    'PageUp',
+    'PageDown',
+    'Home',
+    'End',
+    ' ',
+]);
+const USER_SCROLL_EVENTS = ['wheel', 'touchmove', 'keydown', 'mousedown'];
 import { withVersion } from '../lib/mediaUrl';
 import {
     availableNoteFormats,
@@ -1176,6 +1308,29 @@ export default {
             audioPlaying: false,
             audioCurrentTime: 0,
             audioDuration: 0,
+            // Lyric timings (<song>.sync.json) of this song's recordings:
+            // type -> file data, or null when that recording has none
+            syncFiles: {},
+            syncFilesSongId: '',
+            // Recording version each sync file was loaded for (a replaced
+            // recording comes with new timings)
+            syncFileVersions: {},
+            // The reader chose a recording for this song: do not switch it
+            audioTypePicked: false,
+            singAlong: localStorage.getItem('singAlong') !== 'false',
+            // Where the sing-along is shown: in the text or on the sheet music
+            syncView: localStorage.getItem('syncView') === 'sheet' ? 'sheet' : 'text',
+            // Playback time read every frame while a sing-along recording plays
+            syncTime: 0,
+            syncFrame: 0,
+            lastFollowCheck: 0,
+            // The page scrolls with the singing until the reader scrolls
+            followingLyrics: true,
+            sungLineOffscreen: false,
+            // The player panel is scrolled out of view: show the mini player
+            playerOffscreen: false,
+            userScrolledAt: 0,
+            sungVisibleSince: 0,
             audioVolume: 0.85,
             audioVolumeBeforeMute: 0.85,
             volumeControlOpen: false,
@@ -1257,6 +1412,112 @@ export default {
             return this.selectedAudioType
                 ? this.audioUrl(this.selectedAudioType)
                 : '';
+        },
+        syncFilesKey() {
+            const songId = this.song?.songId || '';
+            return `${songId}|${this.audioTypes
+                .map(type => `${type}@${this.audioVersions[type]?.[songId] ?? ''}`)
+                .join('|')}`;
+        },
+        // Recordings that come with lyric timings (the piano recordings made
+        // from the sheet music): offered first and marked as sing-along
+        syncTypes() {
+            return this.audioTypes.filter(type =>
+                normalizeLyricSync(this.syncFiles[type], this.readingBlocks),
+            );
+        },
+        orderedAudioTypes() {
+            return [
+                ...this.syncTypes,
+                ...this.audioTypes.filter(type => !this.syncTypes.includes(type)),
+            ];
+        },
+        lyricSync() {
+            if (!this.singAlong || !this.syncTypes.includes(this.selectedAudioType)) {
+                return null;
+            }
+            return normalizeLyricSync(
+                this.syncFiles[this.selectedAudioType],
+                this.readingBlocks,
+            );
+        },
+        // A string, so the lyrics re-render only when the word changes,
+        // not on every frame
+        sungKey() {
+            const sung = sungAt(this.lyricSync, this.syncTime);
+            return sung ? `${sung.block}:${sung.line}:${sung.word}` : '';
+        },
+        currentSectionName() {
+            const time = this.syncTime;
+            const section = this.lyricSync?.sections.find(
+                entry => time >= entry.start && time < entry.end,
+            );
+            return section?.name || '';
+        },
+        // The words being sung now, shown in the mini player
+        sungLineText() {
+            const sung = this.sungLine;
+            if (!sung) return '';
+            const text = this.readingBlocks[sung.block]?.text || '';
+            return (text.split('\n')[sung.line] || '').trim();
+        },
+        sheetSyncStatus() {
+            if (this.lyricSync?.sheet) return 'Sinchronizuojama natose';
+            if (this.lyricSync) return 'Šių natų sinchronizuoti dar negalima – žiūrėkite tekste';
+            if (this.syncTypes.length) return 'Įjunkite „Sinchronizuoti“';
+            return '';
+        },
+        showSheetSync() {
+            return this.syncView === 'sheet' && this.imageUrls.length > 0;
+        },
+        // False when the open view (Natos) has no timings for this hymn, so
+        // "Sinchronizuoti" is shown greyed out there. Text always has them.
+        syncMappedInView() {
+            if (!this.showSheetSync) return true;
+            const type = this.syncTypes.includes(this.selectedAudioType)
+                ? this.selectedAudioType
+                : this.syncTypes[0];
+            return Boolean(
+                type && normalizeLyricSync(this.syncFiles[type], this.readingBlocks)?.sheet,
+            );
+        },
+        // As a string, so the overlay moves only when the bar changes
+        sheetKey() {
+            if (!this.showSheetSync) return '';
+            const position = sheetAt(this.lyricSync, this.syncTime);
+            return position ? JSON.stringify(position) : '';
+        },
+        sheetPosition() {
+            return this.sheetKey ? JSON.parse(this.sheetKey) : null;
+        },
+        sheetSystemKey() {
+            const position = this.sheetPosition;
+            return position ? `${position.page}:${position.system}` : '';
+        },
+        sheetSystemStyle() {
+            const p = this.sheetPosition;
+            if (!p) return {};
+            return {
+                left: `${p.left * 100}%`,
+                width: `${(p.right - p.left) * 100}%`,
+                top: `${p.top * 100}%`,
+                height: `${(p.bottom - p.top) * 100}%`,
+            };
+        },
+        sheetBarStyle() {
+            const p = this.sheetPosition;
+            if (!p) return {};
+            return {
+                left: `${p.x0 * 100}%`,
+                width: `${(p.x1 - p.x0) * 100}%`,
+                top: `${p.top * 100}%`,
+                height: `${(p.bottom - p.top) * 100}%`,
+            };
+        },
+        sungLine() {
+            if (!this.sungKey) return null;
+            const [block, line, word] = this.sungKey.split(':').map(Number);
+            return { block, line, word };
         },
         availableNoteFormats() {
             return availableNoteFormats(this.song, this.avifSupported);
@@ -1466,6 +1727,45 @@ export default {
         },
     },
     watch: {
+        syncFilesKey: {
+            immediate: true,
+            handler: 'loadSyncFiles',
+        },
+        syncTypes() {
+            this.preferSingAlong();
+        },
+        singAlong(value) {
+            localStorage.setItem('singAlong', String(value));
+        },
+        syncView(value) {
+            localStorage.setItem('syncView', value);
+            this.followingLyrics = true;
+            if (this.audioPlaying) this.scrollToSungLine();
+        },
+        sheetSystemKey(key) {
+            if (key && this.audioPlaying) this.scrollToSungLine();
+        },
+        audioPlaying(playing) {
+            if (!playing) return;
+            // Starting from the top: lead the reader to the singing again
+            if ((this.$refs.audioElement?.currentTime || 0) < 1) {
+                this.followingLyrics = true;
+            }
+            this.followSyncTime();
+        },
+        lyricSync() {
+            if (this.audioPlaying) this.followSyncTime();
+        },
+        sungLine(line, previous) {
+            if (
+                line &&
+                !this.showSheetSync &&
+                this.audioPlaying &&
+                (!previous || previous.block !== line.block || previous.line !== line.line)
+            ) {
+                this.scrollToSungLine();
+            }
+        },
         '$route.query.notes'(value) {
             if (value === 'fullscreen') {
                 this.showNotesFullscreen();
@@ -1604,6 +1904,11 @@ export default {
         window.addEventListener(DATA_UPDATED_EVENT, this.onDataUpdated);
     },
     mounted() {
+        USER_SCROLL_EVENTS.forEach(type =>
+            window.addEventListener(type, this.onUserScroll, { passive: true }),
+        );
+        window.addEventListener('scroll', this.updatePlayerOffscreen, { passive: true });
+        window.addEventListener('resize', this.updatePlayerOffscreen);
         document.addEventListener('keydown', this.onSlideshowKeydown);
         document.addEventListener('keydown', this.onSongNavigationKeydown);
         document.addEventListener('keyup', this.onSongNavigationKeyup);
@@ -1646,6 +1951,11 @@ export default {
         next();
     },
     beforeUnmount() {
+        USER_SCROLL_EVENTS.forEach(type =>
+            window.removeEventListener(type, this.onUserScroll),
+        );
+        window.removeEventListener('scroll', this.updatePlayerOffscreen);
+        window.removeEventListener('resize', this.updatePlayerOffscreen);
         window.removeEventListener(DATA_UPDATED_EVENT, this.onDataUpdated);
         document.removeEventListener('keydown', this.onSlideshowKeydown);
         document.removeEventListener('keydown', this.onSongNavigationKeydown);
@@ -2781,6 +3091,214 @@ body.light .zone{color:rgba(46,32,13,.72)}
         },
         syncAudioTime(event) {
             this.audioCurrentTime = event.currentTarget.currentTime || 0;
+            // Also while playing: animation frames pause in a hidden tab
+            this.syncTime = this.audioCurrentTime;
+            if (this.lyricSync && this.audioPlaying) {
+                this.checkFollowing(performance.now());
+            }
+        },
+        async loadSyncFiles() {
+            const songId = this.song?.songId || '';
+            if (songId !== this.syncFilesSongId) {
+                this.syncFiles = {};
+                this.syncFileVersions = {};
+                this.syncFilesSongId = songId;
+                this.audioTypePicked = false;
+            }
+            const versionOf = type => String(this.audioVersions[type]?.[songId] ?? '');
+            await Promise.all(
+                this.audioTypes
+                    .filter(
+                        type =>
+                            !(type in this.syncFiles) ||
+                            this.syncFileVersions[type] !== versionOf(type),
+                    )
+                    .map(async type => {
+                        const version = versionOf(type);
+                        let data = null;
+                        try {
+                            const response = await fetch(
+                                lyricSyncUrl(config.audioBase, type, songId),
+                                { cache: 'no-cache' },
+                            );
+                            // A missing file may come back as the app page: not JSON
+                            if (response.ok) data = await response.json();
+                        } catch {
+                            data = null; // no timings for this recording (or offline)
+                        }
+                        if (
+                            this.syncFilesSongId === songId &&
+                            versionOf(type) === version
+                        ) {
+                            this.syncFiles = { ...this.syncFiles, [type]: data };
+                            this.syncFileVersions = {
+                                ...this.syncFileVersions,
+                                [type]: version,
+                            };
+                        }
+                    }),
+            );
+        },
+        // The sing-along recording is the default for a song that has one,
+        // unless the reader chose another or asked for one in the link.
+        preferSingAlong() {
+            if (
+                this.audioTypePicked ||
+                !this.singAlong ||
+                this.$route.query.audio ||
+                this.audioPlaying ||
+                this.audioCurrentTime > 0
+            ) {
+                return;
+            }
+            const type = this.syncTypes[0];
+            if (type && type !== this.selectedAudioType) this.selectedAudioType = type;
+        },
+        pickAudioType(type) {
+            this.audioTypePicked = true;
+            this.selectedAudioType = type;
+        },
+        audioOptionLabel(type) {
+            const label = this.audioTypeLabel(type);
+            return this.syncTypes.includes(type) ? `${label} · sinchronizuotas` : label;
+        },
+        toggleSingAlong() {
+            if (this.lyricSync) {
+                this.singAlong = false;
+                return;
+            }
+            this.singAlong = true;
+            if (!this.syncTypes.includes(this.selectedAudioType)) {
+                this.pickAudioType(this.syncTypes[0]);
+            }
+        },
+        // timeupdate fires only about 4 times a second, too late for a word,
+        // so the time is read every frame while the recording plays.
+        followSyncTime() {
+            window.cancelAnimationFrame(this.syncFrame);
+            this.syncFrame = 0;
+            const audio = this.$refs.audioElement;
+            if (!audio || !this.lyricSync) return;
+            this.syncTime = audio.currentTime || 0;
+            const now = performance.now();
+            if (now - this.lastFollowCheck > 300) {
+                this.lastFollowCheck = now;
+                this.checkFollowing(now);
+            }
+            if (this.audioPlaying) {
+                this.syncFrame = window.requestAnimationFrame(this.followSyncTime);
+            }
+        },
+        lineParts(block, line, text) {
+            return splitLineParts(this.lyricSync, block, line, text);
+        },
+        isSungLine(block, line) {
+            return (
+                this.sungLine !== null &&
+                this.sungLine.block === block &&
+                this.sungLine.line === line
+            );
+        },
+        wordClass(block, line, word) {
+            if (!this.isSungLine(block, line)) return '';
+            if (word === this.sungLine.word) return 'is-current';
+            return word < this.sungLine.word ? 'is-past' : '';
+        },
+        seekToLine(block, line, word) {
+            const audio = this.$refs.audioElement;
+            const start = seekTime(this.lyricSync, block, line, word, this.syncTime);
+            if (!audio || start === null) return;
+            audio.currentTime = start;
+            this.audioCurrentTime = start;
+            this.syncTime = start;
+            this.followingLyrics = true;
+        },
+        seekToSheet(event, page) {
+            const audio = this.$refs.audioElement;
+            const rect = event.currentTarget.getBoundingClientRect();
+            if (!audio || !rect.width || !rect.height) return;
+            const start = sheetSeekTime(
+                this.lyricSync,
+                page,
+                (event.clientX - rect.left) / rect.width,
+                (event.clientY - rect.top) / rect.height,
+                this.syncTime,
+            );
+            if (start === null) return;
+            audio.currentTime = start;
+            this.audioCurrentTime = start;
+            this.syncTime = start;
+            this.followingLyrics = true;
+        },
+        sungLineElement() {
+            return (
+                this.$refs.lyricsBody?.querySelector(
+                    '.song-line.is-sung, .song-sync-sheet__target',
+                ) || null
+            );
+        },
+        // The reader scrolls (wheel, touch, scroll keys, scrollbar): stop
+        // leading them until they stay on the sung line again. The page's own
+        // scrolling never fires these events.
+        onUserScroll(event) {
+            if (!this.lyricSync || !this.audioPlaying) return;
+            if (event.type === 'keydown' && !SCROLL_KEYS.has(event.key)) return;
+            if (event.type === 'mousedown' && event.target !== document.documentElement) {
+                return; // only a press on the page's own scrollbar
+            }
+            const now = performance.now();
+            this.followingLyrics = false;
+            this.userScrolledAt = now;
+            this.sungVisibleSince = 0;
+        },
+        checkFollowing(now) {
+            const element = this.sungLineElement();
+            let visible = false;
+            if (element) {
+                const rect = element.getBoundingClientRect();
+                visible = rect.bottom > 0 && rect.top < window.innerHeight - 60;
+            }
+            this.sungLineOffscreen = Boolean(element) && !visible;
+            if (this.followingLyrics) return;
+            if (!visible) {
+                this.sungVisibleSince = 0;
+                return;
+            }
+            if (!this.sungVisibleSince) this.sungVisibleSince = now;
+            if (
+                now - this.sungVisibleSince >= FOLLOW_RESUME_MS &&
+                now - this.userScrolledAt >= FOLLOW_RESUME_MS
+            ) {
+                this.followingLyrics = true;
+            }
+        },
+        updatePlayerOffscreen() {
+            const panel = this.$refs.audioPanel;
+            if (!panel) {
+                this.playerOffscreen = false;
+                return;
+            }
+            const rect = panel.getBoundingClientRect();
+            // the play button row is the panel's lower half
+            this.playerOffscreen = rect.bottom < 60 || rect.top > window.innerHeight - 60;
+        },
+        resumeFollowing() {
+            this.followingLyrics = true;
+            this.scrollToSungLine();
+        },
+        scrollToSungLine() {
+            if (!this.followingLyrics) return;
+            this.$nextTick(() => {
+                const element = this.sungLineElement();
+                if (!element) return;
+                const reduce = window.matchMedia?.(
+                    '(prefers-reduced-motion: reduce)',
+                ).matches;
+                element.scrollIntoView({
+                    block: 'center',
+                    behavior: reduce ? 'auto' : 'smooth',
+                });
+            });
         },
         seekAudio(event) {
             const audio = this.$refs.audioElement;
@@ -2822,6 +3340,9 @@ body.light .zone{color:rgba(46,32,13,.72)}
             this.audioPlaying = false;
             this.audioCurrentTime = 0;
             this.audioDuration = 0;
+            window.cancelAnimationFrame(this.syncFrame);
+            this.syncFrame = 0;
+            this.syncTime = 0;
         },
         formatMediaTime(seconds) {
             const safeSeconds = Number.isFinite(Number(seconds))
@@ -2989,7 +3510,7 @@ body.light .zone{color:rgba(46,32,13,.72)}
 
 .song-action-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(150px, 180px);
+    grid-template-columns: minmax(0, 1fr) 112px;
     align-items: stretch;
     gap: 12px;
     width: 100%;
@@ -3900,6 +4421,488 @@ body.light .zone{color:rgba(46,32,13,.72)}
 
     &__text {
         white-space: pre-line;
+    }
+}
+
+// One lyric line; with a recording's timings the sung line is highlighted
+// and a tap jumps the recording to that line.
+.song-line {
+    display: block;
+    margin: 0 -0.35em;
+    padding: 0 0.35em;
+    border-radius: 0.35em;
+    transition:
+        background-color 0.25s ease,
+        box-shadow 0.25s ease;
+
+    .song__body.is-synced & {
+        cursor: pointer;
+    }
+
+    &.is-sung {
+        background: var(--app-accent-soft);
+        box-shadow: inset 3px 0 0 var(--app-accent);
+    }
+}
+
+// The word being sung now, and the words of this line already sung
+.song-word {
+    border-radius: 0.2em;
+    transition:
+        background-color 0.15s ease,
+        color 0.15s ease;
+
+    .song__body.is-synced & {
+        cursor: pointer;
+    }
+
+    &.is-past {
+        color: var(--app-accent-strong);
+    }
+
+    &.is-current {
+        margin: 0 -0.12em;
+        padding: 0 0.12em;
+        background: var(--app-accent);
+        color: #fff;
+        box-decoration-break: clone;
+        -webkit-box-decoration-break: clone;
+    }
+}
+
+:root[data-theme='dark'] .song-word.is-current {
+    color: #1a2027;
+}
+
+.song-lyrics__follow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+    margin-right: 12px;
+    padding: 6px 10px;
+    border: 1px solid var(--app-border);
+    border-radius: 999px;
+    background: var(--app-surface);
+    color: var(--app-text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+
+    &-track {
+        position: relative;
+        width: 30px;
+        height: 18px;
+        border-radius: 999px;
+        background: var(--app-surface-soft);
+        transition: background-color 0.2s ease;
+
+        &::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--app-muted);
+            transition: transform 0.2s ease;
+        }
+    }
+
+    &.is-on {
+        border-color: var(--app-accent);
+    }
+
+    &.is-on &-track {
+        background: var(--app-accent);
+
+        &::after {
+            background: #fff;
+            transform: translateX(12px);
+        }
+    }
+
+    // No timings for the open view: still switchable (the text tab uses it),
+    // but greyed out so it does not promise a band on these notes
+    &.is-unmapped {
+        border-style: dashed;
+        border-color: var(--app-border);
+        color: var(--app-muted);
+        opacity: 0.6;
+    }
+
+    &.is-unmapped &-track {
+        background: var(--app-surface-soft);
+
+        &::after {
+            background: var(--app-muted);
+        }
+    }
+}
+
+.song-lyrics__tabs {
+    display: inline-flex;
+    margin-right: 12px;
+    padding: 2px;
+    border: 1px solid var(--app-border);
+    border-radius: 999px;
+    background: var(--app-surface-soft);
+
+    button {
+        padding: 4px 10px;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--app-muted);
+        font: inherit;
+        font-size: 15px;
+        font-weight: 800;
+        cursor: pointer;
+
+        &.is-selected {
+            background: var(--app-surface);
+            color: var(--app-text);
+            box-shadow: var(--app-shadow-small);
+        }
+    }
+}
+
+// Sing-along on the sheet music: the pages in place of the text, a band over
+// the system being played and a marker on its bar
+.song-sync-sheet {
+    display: grid;
+    gap: 12px;
+    padding: 12px;
+
+    &__toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+    }
+
+    &__status {
+        flex: 1 1 auto;
+        color: var(--app-muted);
+        font-size: 13px;
+        font-weight: 700;
+
+        &.is-on {
+            color: var(--app-accent-strong);
+        }
+    }
+
+    &__fullscreen {
+        width: 36px;
+        height: 36px;
+        border: 1px solid var(--app-border);
+        border-radius: 10px;
+        background: var(--app-surface);
+        color: var(--app-text);
+        font-size: 18px;
+        cursor: pointer;
+    }
+
+    &__page {
+        position: relative;
+        overflow: hidden;
+        border-radius: 8px;
+        background: #fff;
+        cursor: pointer;
+
+        img {
+            display: block;
+            width: 100%;
+            height: auto;
+            user-select: none;
+        }
+    }
+
+    // Dark theme: the SVG is inverted to light notes (see .song-image--svg),
+    // so its page must not be white paper, or the notes wash out
+    :root[data-theme='dark'] &.song-image--svg &__page {
+        background: var(--app-surface);
+    }
+
+    &__target {
+        position: absolute;
+        pointer-events: none;
+        visibility: hidden;
+    }
+
+    &__system,
+    &__bar {
+        position: absolute;
+        pointer-events: none;
+        transition:
+            top 0.3s ease,
+            height 0.3s ease,
+            left 0.25s ease,
+            width 0.25s ease;
+    }
+
+    &__system {
+        border-left: 3px solid var(--app-accent);
+        border-radius: 6px;
+        background: rgba(193, 139, 58, 0.1);
+    }
+
+    &__bar {
+        border-radius: 4px;
+        background: rgba(193, 139, 58, 0.3);
+    }
+
+    &__label {
+        position: absolute;
+        top: 2px;
+        left: 6px;
+        padding: 1px 7px;
+        border-radius: 999px;
+        background: var(--app-accent);
+        color: #fff;
+        font-family: Avenir, Helvetica, Arial, sans-serif;
+        font-size: 11px;
+        font-weight: 800;
+    }
+}
+
+// Compact player above the bottom navigation, while synchronising with the
+// real player scrolled away (phones, tablets and desktop alike)
+.song-mini-player {
+    position: fixed;
+    left: 50%;
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 76px);
+    z-index: 30;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    width: min(560px, calc(100% - 24px));
+    padding: 8px 12px;
+    transform: translateX(-50%);
+    border: 1px solid var(--app-border);
+    border-radius: 16px;
+    background: var(--app-nav);
+    box-shadow: var(--app-shadow-small);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+
+    &__play {
+        width: 40px;
+        height: 40px;
+        border: 0;
+        border-radius: 50%;
+        background: var(--app-accent);
+        color: #fff;
+        font-size: 15px;
+        cursor: pointer;
+    }
+
+    &__info {
+        display: grid;
+        min-width: 0;
+
+        strong {
+            overflow: hidden;
+            font-size: 13px;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+
+        input {
+            width: 100%;
+            accent-color: var(--app-accent);
+        }
+    }
+
+    &__words {
+        overflow: hidden;
+        color: var(--app-muted);
+        font-size: 13px;
+        font-style: italic;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+}
+
+.song-audio__sung {
+    margin: 6px 0 0;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--app-muted);
+    font-size: 14px;
+    font-style: italic;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+
+    strong {
+        color: var(--app-accent-strong);
+        font-style: normal;
+    }
+}
+
+.song-mini-player {
+    &__time {
+        color: var(--app-muted);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+}
+
+@media (max-width: 420px) {
+    .song-mini-player__time {
+        display: none;
+    }
+
+    .song-lyrics__tabs button {
+        padding: 4px 7px;
+        font-size: 13px;
+    }
+
+    .song-lyrics__follow {
+        gap: 6px;
+        margin-right: 0;
+        padding: 5px 8px;
+        font-size: 12px;
+    }
+
+    // keep the switch on the tabs' line on phones (text size wraps below)
+    .song-lyrics__tabs {
+        margin-right: 0;
+    }
+
+    header.song-lyrics__header {
+        column-gap: 8px;
+        padding-right: 8px;
+        padding-left: 8px;
+    }
+}
+
+.song-lyrics__tabs button {
+    white-space: nowrap;
+}
+
+// The recording choice: the chosen one's full name on top, one row of buttons below
+.song-audio .song-audio__header {
+    display: grid;
+    grid-template-areas: 'selector' 'types';
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+}
+
+.song-audio .song-audio__selector {
+    grid-area: selector;
+    min-width: 0;
+    width: 100%;
+    flex: none;
+    gap: 2px;
+}
+
+.song-audio__current {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+    color: var(--app-text);
+    font-size: 15px;
+    font-weight: 800;
+
+    span {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+}
+
+.song-audio__sync-badge {
+    flex: 0 0 auto;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--app-accent-soft);
+    color: var(--app-accent-strong);
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 800;
+}
+
+.song-audio .song-audio__types {
+    grid-area: types;
+    justify-content: flex-start;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 4px 6px 6px 2px;
+    scrollbar-width: none;
+}
+
+.song-audio .song-audio__type {
+    flex: 0 0 auto;
+}
+
+.song-audio .song-audio__type--single {
+    grid-area: types;
+    justify-self: start;
+}
+
+// Lyrics header: tabs, switch and text size wrap onto a second row on narrow screens
+.song-lyrics__header {
+    flex-wrap: wrap;
+    row-gap: 8px;
+}
+
+.song-lyrics__back.is-raised {
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 140px);
+}
+
+.song-lyrics__back {
+    position: fixed;
+    left: 50%;
+    bottom: 96px;
+    z-index: 20;
+    transform: translateX(-50%);
+    padding: 10px 16px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--app-accent);
+    color: #fff;
+    box-shadow: var(--app-shadow-small);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+// A recording with lyric timings: ringed and badged in the selector
+.song-audio__type.is-singalong {
+    position: relative;
+    box-shadow: 0 0 0 2px var(--app-accent);
+}
+
+.song-audio__singalong-badge {
+    position: absolute;
+    right: -6px;
+    bottom: -6px;
+    padding: 1px 4px;
+    border-radius: 6px;
+    background: var(--app-accent);
+    color: #fff;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .song-line,
+    .song-word,
+    .song-sync-sheet__system,
+    .song-sync-sheet__bar,
+    .song-lyrics__follow-track,
+    .song-lyrics__follow-track::after {
+        transition: none;
     }
 }
 

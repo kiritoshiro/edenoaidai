@@ -5,12 +5,22 @@
                 <h1>Edeno Aidai</h1>
                 <p>Pasirinkite giesmę pagal numerį arba pavadinimą.</p>
             </div>
+            <div class="home-page__actions">
+            <button
+                class="update-button theme-button"
+                :aria-label="isDark ? 'Įjungti šviesią temą' : 'Įjungti tamsią temą'"
+                :title="isDark ? 'Šviesi tema' : 'Tamsi tema'"
+                @click="toggleAppTheme"
+            >
+                <span aria-hidden="true">{{ isDark ? '☀' : '☾' }}</span>
+            </button>
             <button class="update-button" @click="goToInstallPage">
                 <svg aria-hidden="true" viewBox="0 0 24 24">
                     <path d="M20 6v5h-5M4 18v-5h5M18.5 9A7 7 0 0 0 6.2 6.2L4 8M5.5 15A7 7 0 0 0 17.8 17.8L20 16" />
                 </svg>
                 Atnaujinti
             </button>
+            </div>
         </header>
 
         <search-box ref="search" v-model="filter" class="home-page__search" />
@@ -41,6 +51,7 @@ import List from '../components/List.vue';
 import SearchBox from '../components/SearchBox.vue';
 import { DATA_UPDATED_EVENT } from '../lib/dataSync';
 import { debounce } from '../lib/debounce.js';
+import { appTheme, toggleAppTheme } from '../lib/theme';
 import { compareSongIds } from '../lib/songNumber';
 import { createSongSearchResults } from '../lib/songSearch.js';
 
@@ -59,6 +70,9 @@ export default {
         };
     },
     computed: {
+        isDark() {
+            return appTheme.value === 'dark';
+        },
         // Every match, ranked like the search page: number, title, lyrics
         results() {
             return this.activeQuery
@@ -124,6 +138,9 @@ export default {
         document.documentElement.style.scrollPaddingTop = '';
     },
     methods: {
+        toggleAppTheme() {
+            toggleAppTheme();
+        },
         load() {
             this.loadedAt = localStorage.getItem('lastInstall');
             this.$songs
@@ -196,6 +213,19 @@ export default {
     }
 }
 
+.home-page__actions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 8px;
+}
+
+.theme-button {
+    justify-content: center;
+    min-width: 44px;
+    padding: 0;
+    font-size: 18px;
+}
+
 .update-button:hover {
     color: var(--app-text);
     background: var(--app-surface-soft);
@@ -220,8 +250,11 @@ export default {
         gap: 13px;
     }
 
-    .update-button {
+    .home-page__actions {
         align-self: flex-start;
+    }
+
+    .update-button {
         margin-top: 0;
     }
 }

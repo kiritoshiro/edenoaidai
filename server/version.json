@@ -1,9 +1,9 @@
 {
-  "sha": "6e007fb5666eb102d93979c3e1ed8ed97529f7f2",
-  "shortSha": "6e007fb",
+  "sha": "442131f9f3bdc12ad3a31ad87791067844fe6829",
+  "shortSha": "442131f",
   "branch": "feature/search-key-author",
-  "message": "Admin author index: list likely misspellings to fix in the songs",
-  "date": "2026-12-01T11:23:48+02:00",
+  "message": "Fix Codex review findings on key/author search",
+  "date": "2026-12-01T12:17:14+02:00",
   "dirty": true,
-  "builtAt": "2026-12-01T10:16:59.214Z"
+  "builtAt": "2026-12-01T11:30:39.648Z"
 }
