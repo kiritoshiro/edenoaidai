@@ -54,7 +54,7 @@
                     class="search-browse__tab"
                     :class="{ 'is-active': browseTab === tab.id }"
                     :aria-pressed="browseTab === tab.id"
-                    @click="browseTab = tab.id"
+                    @click="toggleBrowseTab(tab.id)"
                 >
                     {{ tab.label }}
                 </button>
@@ -87,7 +87,7 @@
                 </section>
             </template>
 
-            <template v-else>
+            <template v-else-if="browseTab === 'authors'">
                 <div class="search-browse__roles" role="group" aria-label="Autorystė">
                     <button
                         v-for="option in roleOptions"
@@ -101,31 +101,49 @@
                         {{ option.label }}
                     </button>
                 </div>
-                <input
-                    v-model="authorFilter"
-                    class="search-browse__filter"
-                    type="search"
-                    placeholder="Filtruoti autorius"
-                    aria-label="Filtruoti autorius"
-                />
-                <div class="search-browse__authors">
+                <!-- The list stays in the page's own scroll (no inner scroll box,
+                     which trapped touch scrolling on phones); once an author is
+                     picked it folds away so the songs sit right below. -->
+                <template v-if="!selectedAuthorSongs.length">
+                    <input
+                        v-model="authorFilter"
+                        class="search-browse__filter"
+                        type="search"
+                        placeholder="Filtruoti autorius"
+                        aria-label="Filtruoti autorius"
+                    />
+                    <div class="search-browse__authors">
+                        <button
+                            v-for="author in shownAuthors"
+                            :key="author.name"
+                            type="button"
+                            class="search-browse__author"
+                            :data-author="author.name"
+                            :class="{ 'is-active': selectedAuthor === author.name }"
+                            :aria-pressed="selectedAuthor === author.name"
+                            @click="toggleAuthor(author.name)"
+                        >
+                            <span class="search-browse__author-name">
+                                {{ author.name }}
+                                <small>{{ roleText(author.roles) }}</small>
+                            </span>
+                            <small>{{ author.count }}</small>
+                        </button>
+                    </div>
+                </template>
+                <section
+                    v-else
+                    ref="authorSongs"
+                    class="search-results__group search-browse__picked"
+                >
                     <button
-                        v-for="author in shownAuthors"
-                        :key="author.name"
                         type="button"
-                        class="search-browse__author"
-                        :class="{ 'is-active': selectedAuthor === author.name }"
-                        :aria-pressed="selectedAuthor === author.name"
-                        @click="toggleAuthor(author.name)"
+                        ref="authorBack"
+                        class="search-browse__back"
+                        @click="backToAuthors"
                     >
-                        <span class="search-browse__author-name">
-                            {{ author.name }}
-                            <small>{{ roleText(author.roles) }}</small>
-                        </span>
-                        <small>{{ author.count }}</small>
+                        ← Visi autoriai
                     </button>
-                </div>
-                <section v-if="selectedAuthorSongs.length" class="search-results__group">
                     <h2 class="search-results__heading">
                         {{ selectedAuthor }}
                         <template v-if="authorRole">
@@ -184,14 +202,17 @@ export default {
             // Browsing while the box is empty: by key or by author
             allSongs: [],
             browseTabs: [
-                { id: 'keys', label: 'Tonacijos' },
                 { id: 'authors', label: 'Autoriai' },
+                { id: 'keys', label: 'Tonacijos' },
             ],
-            browseTab: 'keys',
+            // Nothing opens until the user picks a tab
+            browseTab: '',
             selectedKey: '',
             selectedAuthor: '',
             authorFilter: '',
             authorRole: '',
+            // Where the page was in the author list when an author was picked
+            authorListScroll: 0,
             roleOptions: [
                 { id: '', label: 'Visi' },
                 { id: 'text', label: 'Žodžių autoriai' },
@@ -256,6 +277,14 @@ export default {
         },
     },
     watch: {
+        authorRole() {
+            // A role that hides the picked author drops the pick, so it can't
+            // come back unasked when the role changes again
+            if (this.selectedAuthor && !this.selectedAuthorSongs.length) {
+                this.selectedAuthor = '';
+                this.authorListScroll = 0;
+            }
+        },
         // The prop only follows the search route, so opening a song from
         // the results no longer re-runs the whole search in the background.
         query(value) {
@@ -310,6 +339,9 @@ export default {
                 query ? { name: 'search', params: { query } } : { name: 'search' },
             );
         },
+        toggleBrowseTab(id) {
+            this.browseTab = this.browseTab === id ? '' : id;
+        },
         toggleKey(key) {
             this.selectedKey = this.selectedKey === key ? '' : key;
         },
@@ -321,6 +353,28 @@ export default {
         },
         toggleAuthor(name) {
             this.selectedAuthor = this.selectedAuthor === name ? '' : name;
+            if (!this.selectedAuthor) return;
+            this.authorListScroll = window.scrollY;
+            // The long list folds away; bring the picked author's songs into view
+            this.$nextTick(() => {
+                const element = this.$refs.authorSongs;
+                if (element && element.getBoundingClientRect().top < 0) {
+                    element.scrollIntoView({ block: 'start' });
+                }
+                // The clicked button is gone; keep keyboard focus nearby
+                this.$refs.authorBack?.focus({ preventScroll: true });
+            });
+        },
+        backToAuthors() {
+            const name = this.selectedAuthor;
+            this.selectedAuthor = '';
+            // Back to the same place in the list, so no scrolling through it again
+            this.$nextTick(() => {
+                window.scrollTo(0, this.authorListScroll);
+                [...this.$el.querySelectorAll('.search-browse__author')]
+                    .find(button => button.dataset.author === name)
+                    ?.focus({ preventScroll: true });
+            });
         },
         loadAllSongs() {
             this.$songs
@@ -466,8 +520,23 @@ export default {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
         gap: 6px;
-        max-height: 360px;
-        overflow-y: auto;
+    }
+
+    &__picked {
+        scroll-margin-top: 12px;
+    }
+
+    &__back {
+        margin: 0 0 10px;
+        padding: 5px 11px;
+        border: 1px solid var(--app-border);
+        border-radius: 999px;
+        color: var(--app-text);
+        background: var(--app-surface);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
     }
 
     &__author {

@@ -1,9 +1,9 @@
 {
-  "sha": "f7df9b7ec942b70960980ac26d6b58982bfd9aa1",
-  "shortSha": "f7df9b7",
-  "branch": "HEAD",
-  "message": "Re-import once when stored recording types lack sync versions",
-  "date": "2026-12-01T16:44:36+02:00",
+  "sha": "b120abe518a81047e858749e6069cda3c095ce24",
+  "shortSha": "b120abe",
+  "branch": "feature/search-browse-collapsed",
+  "message": "Merge v2 (versioned sync URLs, #27/#28) into feature/search-browse-collapsed",
+  "date": "2026-12-01T18:52:43+02:00",
   "dirty": false,
-  "builtAt": "2026-12-01T14:44:43.561Z"
+  "builtAt": "2026-12-01T16:52:45.046Z"
 }
