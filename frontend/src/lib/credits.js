@@ -235,7 +235,7 @@ function toNominative(name) {
  *
  * @returns {{name: string, roles: string[], songIds: string[], count: number}[]}
  */
-export function buildCreditIndex(songs, { role = '' } = {}) {
+export function buildCreditIndex(songs, { role = '', typos = null } = {}) {
     const byName = new Map();
 
     const add = (key, name, roles, songId) => {
@@ -303,6 +303,12 @@ export function buildCreditIndex(songs, { role = '' } = {}) {
                     editDistance(otherKey, key) <= 2,
             );
         if (!target) return;
+        // Reported to the admin author index, to fix in the song itself
+        typos?.push({
+            spellings: [...entry.spellings.keys()],
+            usual: [...target[1].spellings.entries()].sort((l, r) => r[1] - l[1])[0][0],
+            songIds: [...entry.songIds],
+        });
         entry.roles.forEach(role => target[1].roles.add(role));
         entry.songIds.forEach(songId => target[1].songIds.add(songId));
         byName.delete(key);

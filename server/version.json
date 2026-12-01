@@ -1,9 +1,9 @@
 {
-  "sha": "cf919c4d5b2644623d1c49ed8c2d04d206cd3e37",
-  "shortSha": "cf919c4",
+  "sha": "b81f12e38818455ea3e5c2cb3e7750bfa91b4354",
+  "shortSha": "b81f12e",
   "branch": "feature/search-key-author",
-  "message": "Search authors: filter by role (words, music, translation, arrangement)",
-  "date": "2026-12-01T11:19:05+02:00",
+  "message": "Author index: fold misspelt names into the usual spelling",
+  "date": "2026-12-01T11:22:21+02:00",
   "dirty": true,
-  "builtAt": "2026-12-01T09:22:21.305Z"
+  "builtAt": "2026-12-01T09:23:48.555Z"
 }

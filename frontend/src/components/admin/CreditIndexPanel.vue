@@ -26,6 +26,28 @@
             <p v-else-if="error" class="adm-status adm-status--error">{{ error }}</p>
 
             <template v-else>
+                <div v-if="typos.length" class="adm-credits__typos">
+                    <strong>Galimos rašybos klaidos ({{ typos.length }})</strong>
+                    <p class="adm-file-note">
+                        Paieškoje šie vardai jau sujungti, bet giesmės puslapyje
+                        rodomi taip, kaip parašyta. Pataisykite giesmės lauke
+                        „Autorystė“.
+                    </p>
+                    <ul>
+                        <li v-for="typo in typos" :key="typo.text + typo.songIds.join()">
+                            <b>{{ typo.text }}</b> → {{ typo.usual }}:
+                            <router-link
+                                v-for="songId in typo.songIds"
+                                :key="songId"
+                                :to="{ name: 'admin-song-edit', params: { songId } }"
+                                class="adm-credits__song"
+                            >
+                                {{ songId }}
+                            </router-link>
+                        </li>
+                    </ul>
+                </div>
+
                 <div class="adm-toolbar">
                     <input
                         v-model="search"
@@ -120,6 +142,29 @@ export default {
         };
     },
     computed: {
+        // Misspelt names folded into the usual spelling, and stray spaces
+        // before a full stop ("M . Towne"): to fix in the songs themselves
+        typos() {
+            const found = [];
+            buildCreditIndex(this.songs, { typos: found });
+            const list = found.map(typo => ({
+                text: typo.spellings.join(', '),
+                usual: typo.usual,
+                songIds: typo.songIds,
+            }));
+            this.songs.forEach(song => {
+                const text = String(song?.copyright || '').replace(/<[^>]*>/gu, ' ');
+                const stray = text.match(/\S+ \.\s*\S+/gu);
+                if (stray) {
+                    list.push({
+                        text: stray[0],
+                        usual: stray[0].replace(/ \./gu, '.'),
+                        songIds: [String(song.songId)],
+                    });
+                }
+            });
+            return list;
+        },
         creditIndex() {
             return buildCreditIndex(this.songs);
         },
@@ -212,6 +257,23 @@ export default {
 
 .adm-credits__body {
     margin-top: 12px;
+}
+
+.adm-credits__typos {
+    margin-bottom: 14px;
+    padding: 10px 12px;
+    border: 1px solid #d9a441;
+    border-radius: 8px;
+    background: rgba(217, 164, 65, 0.12);
+
+    ul {
+        margin: 6px 0 0;
+        padding-left: 18px;
+    }
+
+    li {
+        margin: 3px 0;
+    }
 }
 
 .adm-credits__list {
