@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { audioVersionsByType, buildSongRows, buildTrackTypes } from './dataRows.js';
+import { audioVersionsByType, buildSongRows, buildTrackTypes, syncVersionsByType } from './dataRows.js';
 
 const songs = [
     {
@@ -48,9 +48,9 @@ test('builds rows with lists, note versions and favourites', () => {
 
 test('keeps track versions and fills missing labels', () => {
     assert.deepEqual(buildTrackTypes(tracks), [
-        { name: 'choras', label: 'Choras', icon: 'audio/choras/icon.svg', versions: { 1: 20 } },
-        { name: 'pianinas', label: 'pianinas', icon: null, versions: {} },
-        { name: 'tuscias', label: 'tuscias', icon: null, versions: {} },
+        { name: 'choras', label: 'Choras', icon: 'audio/choras/icon.svg', versions: { 1: 20 }, syncVersions: {} },
+        { name: 'pianinas', label: 'pianinas', icon: null, versions: {}, syncVersions: {} },
+        { name: 'tuscias', label: 'tuscias', icon: null, versions: {}, syncVersions: {} },
     ]);
 });
 
@@ -60,4 +60,12 @@ test('maps stored track types to versions per type', () => {
         { choras: { 1: 20 }, senas: {} },
     );
     assert.deepEqual(audioVersionsByType(undefined), {});
+});
+
+test('keeps lyric timing versions per type', () => {
+    assert.deepEqual(buildTrackTypes([{ name: 'piano-natos', syncVersions: { 7: 30 } }])[0].syncVersions, { 7: 30 });
+    assert.deepEqual(
+        syncVersionsByType([{ name: 'piano-natos', versions: { 7: 20 }, syncVersions: { 7: 30 } }, { name: 'senas' }]),
+        { 'piano-natos': { 7: 30 }, senas: {} },
+    );
 });

@@ -423,7 +423,8 @@ try {
         @mkdir("$files/audio/choras", 0777, true);
         foreach (["notes/svg/901.svg" => 1000000, "notes/svg/901_1.svg" => 1000001,
             "audio/choras/901.mp3" => 2000000, "audio/choras/902.mp3" => 2000001,
-            "audio/choras/notes.txt" => 2000002] as $path => $time) {
+            "audio/choras/notes.txt" => 2000002, "audio/choras/901.sync.json" => 3000000,
+            "audio/choras/902.sync.json" => 3000001] as $path => $time) {
             file_put_contents("$files/$path", 'x');
             touch("$files/$path", $time);
         }
@@ -444,10 +445,13 @@ try {
         $tracks = build_public_tracks($db);
         check(json_encode($tracks[0]['versions']) === '{"901":2000000}',
             'version: a track type lists the mtimes of its assigned MP3s only');
-        check(array_keys($tracks[0]) === ['name', 'label', 'icon', 'tracks', 'versions'],
+        check(array_keys($tracks[0]) === ['name', 'label', 'icon', 'tracks', 'versions', 'syncVersions'],
             'version: tracks.json keeps its fields and adds versions');
+        check(json_encode($tracks[0]['syncVersions']) === '{"901":3000000}',
+            'version: syncVersions lists the timing files of assigned songs only');
         $export = build_database_export($db);
-        check(!isset($export['songs'][0]['noteVersions']) && !isset($export['trackTypes'][0]['versions']),
+        check(!isset($export['songs'][0]['noteVersions']) && !isset($export['trackTypes'][0]['versions'])
+            && !isset($export['trackTypes'][0]['syncVersions']),
             'version: the admin backup format is unchanged');
 
         check($version() === $before && strlen($before) === 40, 'version: stable while nothing changes');
@@ -459,6 +463,10 @@ try {
         check($afterAudio !== $afterNote, 'version: changes when an MP3 is replaced');
         touch("$files/audio/choras/902.mp3", 2000200);
         check($version() === $afterAudio, 'version: an MP3 without a song assignment is ignored');
+        touch("$files/audio/choras/901.sync.json", 3000100);
+        $afterSync = $version();
+        check($afterSync !== $afterAudio, 'version: changes when only a lyric timing file is replaced');
+        $afterAudio = $afterSync;
         $db->exec("UPDATE songs SET body = 'c' WHERE song_id = '902'");
         check($version() !== $afterAudio, 'version: changes when a song is edited');
     }
