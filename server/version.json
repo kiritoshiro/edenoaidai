@@ -1,9 +1,9 @@
 {
-  "sha": "9f11bc1b7fbc304e41b6ef49c623a054fc57de34",
-  "shortSha": "9f11bc1",
+  "sha": "4ac8147a56701fb067df6b2acd56ba493c56c487",
+  "shortSha": "4ac8147",
   "branch": "feature/player-menu",
-  "message": "Address review round 2: repeat waits for new timings, validated verses",
-  "date": "2026-12-12T22:25:33+02:00",
+  "message": "Address review round 3: wait only for the selected recording, cancel on repeat off",
+  "date": "2026-12-12T22:30:10+02:00",
   "dirty": false,
-  "builtAt": "2026-12-12T20:25:35.559Z"
+  "builtAt": "2026-12-12T20:30:11.872Z"
 }
