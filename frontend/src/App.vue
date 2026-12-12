@@ -82,6 +82,9 @@ export default {
     --app-text: #29251f;
     --app-muted: #746d62;
     --app-border: rgba(68, 53, 33, 0.14);
+    // Borders of buttons and other controls (Radix step 7); --app-border
+    // stays for cards and separators (step 6)
+    --app-border-control: rgba(68, 53, 33, 0.3);
     --app-accent: #c18b3a;
     --app-accent-strong: #75480b;
     --app-accent-soft: #f3e2c3;
@@ -100,6 +103,7 @@ export default {
     --app-text: #f4efe6;
     --app-muted: #b7b0a5;
     --app-border: rgba(255, 255, 255, 0.12);
+    --app-border-control: rgba(255, 255, 255, 0.22);
     --app-accent: #e0b66c;
     --app-accent-strong: #f1ca84;
     --app-accent-soft: #40331e;

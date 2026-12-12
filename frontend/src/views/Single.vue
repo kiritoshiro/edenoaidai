@@ -40,7 +40,12 @@
                     class="song-heading__navigation song-heading__navigation--previous"
                     :disabled="!previousSongId"
                     :aria-label="previousSongId ? `Ankstesnė giesmė ${previousSongId}` : 'Ankstesnės giesmės nėra'"
-                    @click="goTo(previousSongId)"
+                    @click="onNavigationClick(previousSongId)"
+                    @pointerdown="onNavigationPointerDown(-1, $event)"
+                    @pointerup="onNavigationPointerEnd"
+                    @pointercancel="onNavigationPointerEnd"
+                    @lostpointercapture="onNavigationPointerEnd"
+                    @contextmenu.prevent
                 >
                     <svg class="song-ui-icon" aria-hidden="true" viewBox="0 0 24 24">
                         <path d="m15 18-6-6 6-6" />
@@ -75,7 +80,12 @@
                     class="song-heading__navigation song-heading__navigation--next"
                     :disabled="!nextSongId"
                     :aria-label="nextSongId ? `Kita giesmė ${nextSongId}` : 'Kitos giesmės nėra'"
-                    @click="goTo(nextSongId)"
+                    @click="onNavigationClick(nextSongId)"
+                    @pointerdown="onNavigationPointerDown(1, $event)"
+                    @pointerup="onNavigationPointerEnd"
+                    @pointercancel="onNavigationPointerEnd"
+                    @lostpointercapture="onNavigationPointerEnd"
+                    @contextmenu.prevent
                 >
                     <strong>{{ nextSongId || '—' }}</strong>
                     <svg class="song-ui-icon" aria-hidden="true" viewBox="0 0 24 24">
@@ -102,12 +112,12 @@
             <section
                 ref="audioPanel"
                 class="song-audio song-panel"
-                :class="{ 'song-audio--empty': !audioTypes.length }"
+                :class="{ 'song-audio--empty': !audioTypes.length, 'is-menu-open': audioMenuOpen }"
                 aria-labelledby="song-audio-title"
             >
                 <div class="song-audio__header">
                     <div class="song-audio__selector">
-                        <span id="song-audio-title">Garso įrašas</span>
+                        <span id="song-audio-title" class="visually-hidden">Garso įrašas</span>
                         <strong class="song-audio__current">
                             <span>{{ audioTypes.length ? audioTypeLabel(selectedAudioType) : 'Garso įrašų nėra' }}</span>
                             <em v-if="syncTypes.includes(selectedAudioType)" class="song-audio__sync-badge">sinchronizuotas</em>
@@ -185,15 +195,19 @@
                         class="song-audio__play"
                         :disabled="!audioTypes.length"
                         :aria-label="audioPlaying ? 'Pristabdyti įrašą' : 'Paleisti įrašą'"
+                        :title="audioPlaying ? 'Pristabdyti' : 'Klausyti'"
                         @click="toggleAudio"
                     >
-                        <span aria-hidden="true">{{ audioPlaying ? '❚❚' : '▶' }}</span>
-                        <span>{{ audioPlaying ? 'Pristabdyti' : 'Klausyti' }}</span>
+                        <svg class="song-audio__play-icon" aria-hidden="true" viewBox="0 0 24 24">
+                            <path v-if="audioPlaying" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />
+                            <path v-else d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5A.8.8 0 0 0 8 5.2Z" />
+                        </svg>
                     </button>
                     <div class="song-audio__timeline">
                         <input
-                            class="song-audio__progress"
+                            class="song-audio__progress song-seek"
                             type="range"
+                            :style="{ '--progress': audioProgress }"
                             min="0"
                             :max="audioDuration || 0"
                             step="0.1"
@@ -283,6 +297,127 @@
                             <path v-else d="m15 9 6 6m0-6-6 6" />
                         </svg>
                     </button>
+                    <div
+                        ref="audioMenu"
+                        class="song-audio__more"
+                        @keydown.esc.stop.prevent="closeAudioMenu"
+                    >
+                        <button
+                            type="button"
+                            class="song-audio__more-toggle"
+                            :disabled="!audioTypes.length"
+                            :aria-expanded="audioMenuOpen"
+                            aria-haspopup="true"
+                            aria-label="Daugiau įrašo nustatymų"
+                            title="Daugiau"
+                            @click="toggleAudioMenu"
+                        >
+                            <svg class="song-ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+                                <circle cx="12" cy="5.5" r="1.6" />
+                                <circle cx="12" cy="12" r="1.6" />
+                                <circle cx="12" cy="18.5" r="1.6" />
+                            </svg>
+                        </button>
+                        <div v-if="audioMenuOpen" class="song-audio__menu" role="group" aria-label="Įrašo nustatymai">
+                            <a
+                                ref="audioMenuFirst"
+                                class="song-audio__menu-item"
+                                :href="selectedAudioUrl"
+                                :download="audioDownloadName"
+                                @click="audioMenuOpen = false"
+                            >
+                                <svg class="song-ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+                                    <path d="M12 4v11m-5-5 5 5 5-5M5 20h14" />
+                                </svg>
+                                <span>Atsisiųsti įrašą</span>
+                            </a>
+                            <div class="song-audio__menu-item song-audio__speed-row">
+                                <svg class="song-ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+                                    <path d="M4 17a8 8 0 1 1 16 0M12 17l4-5" />
+                                </svg>
+                                <span>Greitis</span>
+                                <div class="song-audio__stepper" role="group" aria-label="Greitis">
+                                    <button
+                                        type="button"
+                                        aria-label="Lėčiau"
+                                        :disabled="audioRate <= audioRateMin"
+                                        @click="stepAudioRate(-1)"
+                                    >−</button>
+                                    <input
+                                        class="song-audio__rate"
+                                        type="text"
+                                        inputmode="decimal"
+                                        maxlength="6"
+                                        autocomplete="off"
+                                        spellcheck="false"
+                                        :value="formatRate(audioRate)"
+                                        :aria-label="`Greitis, nuo ${formatRate(audioRateMin)} iki ${formatRate(audioRateMax)}`"
+                                        title="Įrašykite greitį, pvz. 0,85"
+                                        @focus="$event.target.select()"
+                                        @keydown.enter.prevent="commitRateInput"
+                                        @keydown.esc="$event.target.value = formatRate(audioRate)"
+                                        @blur="commitRateInput"
+                                    />
+                                    <button
+                                        type="button"
+                                        aria-label="Greičiau"
+                                        :disabled="audioRate >= audioRateMax"
+                                        @click="stepAudioRate(1)"
+                                    >+</button>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                role="switch"
+                                class="song-audio__menu-item"
+                                :aria-checked="audioLoop"
+                                @click="audioLoop = !audioLoop"
+                            >
+                                <svg class="song-ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+                                    <path d="M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3m13-2v2a3 3 0 0 1-3 3H4" />
+                                </svg>
+                                <span>Kartoti</span>
+                                <span class="song-audio__switch" aria-hidden="true"></span>
+                            </button>
+                            <button
+                                v-if="verseSections.length > 1"
+                                type="button"
+                                role="switch"
+                                class="song-audio__menu-item"
+                                :aria-checked="showVerseButtons"
+                                @click="toggleVerseButtons"
+                            >
+                                <svg class="song-ui-icon" aria-hidden="true" viewBox="0 0 24 24">
+                                    <rect x="3" y="7" width="5" height="10" rx="1.5" />
+                                    <rect x="9.5" y="7" width="5" height="10" rx="1.5" />
+                                    <rect x="16" y="7" width="5" height="10" rx="1.5" />
+                                </svg>
+                                <span>Posmų mygtukai</span>
+                                <span class="song-audio__switch" aria-hidden="true"></span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div
+                    v-if="showVerseButtons && verseSections.length > 1"
+                    class="song-audio__verses"
+                    role="group"
+                    aria-label="Pereiti į posmą"
+                >
+                    <span class="song-audio__verses-label" aria-hidden="true">Posmas</span>
+                    <button
+                        v-for="section in verseSections"
+                        :key="section.verse"
+                        type="button"
+                        class="song-audio__verse"
+                        :class="{ 'is-current': currentVerse === section.verse }"
+                        :aria-current="currentVerse === section.verse ? 'true' : undefined"
+                        :aria-label="`${section.verse} posmas`"
+                        @click="goToVerse(section)"
+                    >
+                        {{ section.verse }}
+                    </button>
                 </div>
             </section>
 
@@ -326,7 +461,9 @@
                     <strong>{{ song.songId }} · {{ currentSectionName || song.title }}</strong>
                     <span v-if="sungLineText" class="song-mini-player__words">{{ sungLineText }}</span>
                     <input
+                        class="song-seek"
                         type="range"
+                        :style="{ '--progress': audioProgress }"
                         min="0"
                         :max="audioDuration || 0"
                         step="0.1"
@@ -1216,6 +1353,34 @@ function initialLyricsFontSize() {
     return stored || (compact ? MOBILE_LYRICS_FONT_SIZE : DEFAULT_LYRICS_FONT_SIZE);
 }
 
+const AUDIO_RATE_MIN = 0.5;
+const AUDIO_RATE_MAX = 2;
+
+// A number from 0.5 to 2 with two decimals, or null
+function cleanAudioRate(value) {
+    const rate = Number(value);
+    if (!Number.isFinite(rate)) return null;
+    return Math.round(Math.min(AUDIO_RATE_MAX, Math.max(AUDIO_RATE_MIN, rate)) * 100) / 100;
+}
+
+// The speed chosen last time (it may have been edited by hand in storage)
+function storedAudioRate() {
+    try {
+        const stored = localStorage.getItem('audioRate');
+        return (stored !== null && cleanAudioRate(stored)) || 1;
+    } catch {
+        return 1;
+    }
+}
+
+function storedVerseButtons() {
+    try {
+        return localStorage.getItem('showVerseButtons') === 'true';
+    } catch {
+        return false;
+    }
+}
+
 function initialSlideshowFontSize() {
     const stored = parseInt(localStorage.getItem('slideshowFontSize'), 10);
     const migrationKey = 'slideshowDefault36';
@@ -1337,6 +1502,13 @@ export default {
             audioVolume: 0.85,
             audioVolumeBeforeMute: 0.85,
             volumeControlOpen: false,
+            audioMenuOpen: false,
+            audioRateMin: AUDIO_RATE_MIN,
+            audioRateMax: AUDIO_RATE_MAX,
+            audioRate: storedAudioRate(),
+            // Off unless turned on in the ⋮ menu; remembered on this device
+            showVerseButtons: storedVerseButtons(),
+            audioLoop: false,
             trackLabels: {},
             fontSize: initialLyricsFontSize(),
             slideshowOpen: false,
@@ -1384,6 +1556,9 @@ export default {
             songNavigationIndex: -1,
             songNavigationRepeatCount: 0,
             songNavigationTimer: 0,
+            // Holding the ← / → hymn button (finger or mouse)
+            navigationPressTimer: 0,
+            navigationHeld: false,
             presenterConnected: false,
             presenterOpening: false,
             phoneViewport: window.matchMedia('(max-width: 720px)').matches,
@@ -1406,6 +1581,26 @@ export default {
                 (this.fontSize / defaultSize) * 100,
             );
         },
+        // "14 Giesmės pavadinimas (Pianinas).mp3"
+        // The title and label come from the database: keep only what is
+        // safe in a file name on every system (no path or reserved
+        // characters, control or direction-override characters that could
+        // disguise the extension, no trailing dots), and keep it short
+        audioDownloadName() {
+            const clean = text =>
+                String(text || '')
+                    .normalize('NFC')
+                    .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
+                    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+                    .replace(/[\\/:*?"<>|]+/g, ' ')
+                    .replace(/\s+/g, ' ')
+                    .trim();
+            const title = clean(this.song.title).slice(0, 90).trim();
+            const label = clean(this.audioTypeLabel(this.selectedAudioType)).slice(0, 40).trim();
+            const name = clean(`${this.song.songId} ${title}${label ? ` (${label})` : ''}`)
+                .replace(/^[\s.]+|[\s.]+$/g, '');
+            return `${name || 'giesme'}.mp3`;
+        },
         audioTypes() {
             return Array.isArray(this.song?.lists)
                 ? this.song.lists.filter(Boolean)
@@ -1415,6 +1610,48 @@ export default {
             return this.selectedAudioType
                 ? this.audioUrl(this.selectedAudioType)
                 : '';
+        },
+        // How far the recording has played, for the seek bar fill
+        audioProgress() {
+            if (!this.audioDuration) return '0%';
+            return `${Math.min(100, (this.audioCurrentTime / this.audioDuration) * 100)}%`;
+        },
+        // The verses of a sing-along recording, from its timing file:
+        // whole verse numbers 1-99 with a usable start, once each, in order
+        verseSections() {
+            const sections = this.syncFiles[this.selectedAudioType]?.sections;
+            if (!Array.isArray(sections)) return [];
+            const seen = new Set();
+            return sections
+                .map(section => ({
+                    verse: Number(section?.verse),
+                    start: Number(section?.start),
+                    end: Number(section?.end),
+                }))
+                .filter(({ verse, start }) => {
+                    if (!Number.isInteger(verse) || verse < 1 || verse > 99) return false;
+                    if (!Number.isFinite(start) || start < 0 || seen.has(verse)) return false;
+                    seen.add(verse);
+                    return true;
+                })
+                .sort((a, b) => a.start - b.start);
+        },
+        // The verse playing now (none during the intro)
+        currentVerse() {
+            const time = this.audioCurrentTime;
+            let current = 0;
+            for (const section of this.verseSections) {
+                if (time + 0.05 >= section.start) current = section.verse;
+            }
+            return current;
+        },
+        // Where "Kartoti" restarts: the first sung section of a sing-along
+        // recording (after the intro), else the beginning
+        repeatStart() {
+            const sections = this.syncFiles[this.selectedAudioType]?.sections;
+            if (!Array.isArray(sections)) return 0;
+            const start = Number(sections.find(section => section?.lines?.length)?.start);
+            return Number.isFinite(start) && start > 0 && start < this.audioDuration ? start : 0;
         },
         syncFilesKey() {
             const songId = this.song?.songId || '';
@@ -1914,6 +2151,7 @@ export default {
         window.addEventListener('resize', this.updatePlayerOffscreen);
         document.addEventListener('keydown', this.onSlideshowKeydown);
         document.addEventListener('keydown', this.onSongNavigationKeydown);
+        document.addEventListener('keydown', this.onPlayerKeydown);
         document.addEventListener('keyup', this.onSongNavigationKeyup);
         document.addEventListener('pointerdown', this.onDocumentPointerDown);
         document.addEventListener('fullscreenchange', this.onFullscreenChange);
@@ -1962,6 +2200,7 @@ export default {
         window.removeEventListener(DATA_UPDATED_EVENT, this.onDataUpdated);
         document.removeEventListener('keydown', this.onSlideshowKeydown);
         document.removeEventListener('keydown', this.onSongNavigationKeydown);
+        document.removeEventListener('keydown', this.onPlayerKeydown);
         document.removeEventListener('keyup', this.onSongNavigationKeyup);
         document.removeEventListener('pointerdown', this.onDocumentPointerDown);
         document.removeEventListener('fullscreenchange', this.onFullscreenChange);
@@ -1975,6 +2214,7 @@ export default {
         if (this.slideValidationFrame) {
             window.cancelAnimationFrame(this.slideValidationFrame);
         }
+        this.onNavigationPointerEnd();
         this.stopSongNavigationHold();
         this.stopSlideshowSettingsDrag();
         this.closePresenterWindow();
@@ -2271,6 +2511,8 @@ export default {
                 event.ctrlKey ||
                 event.metaKey ||
                 event.altKey ||
+                // Shift + arrows seek in the recording (onPlayerKeydown)
+                event.shiftKey ||
                 this.notesFullscreenOpen ||
                 this.slideshowOpen ||
                 this.presenterConnected ||
@@ -2287,6 +2529,71 @@ export default {
             if (event.repeat) return;
             this.startSongNavigationHold(direction);
         },
+        // Space plays or pauses; Shift + ←/→ goes 5 s back or forward
+        // (plain arrows already switch to the previous or next hymn)
+        onPlayerKeydown(event) {
+            const space = event.key === ' ' || event.code === 'Space';
+            const seek =
+                event.shiftKey && event.key === 'ArrowLeft'
+                    ? -5
+                    : event.shiftKey && event.key === 'ArrowRight'
+                      ? 5
+                      : 0;
+            if (!space && !seek) return;
+            if (
+                event.defaultPrevented ||
+                event.ctrlKey ||
+                event.metaKey ||
+                event.altKey ||
+                (space && event.shiftKey) ||
+                !this.audioTypes.length ||
+                this.notesFullscreenOpen ||
+                this.slideshowOpen ||
+                this.presenterConnected ||
+                this.songGalleryOpen ||
+                this.slideshowSettingsOpen ||
+                // Typing, or Space on a focused button or link, stays theirs
+                event.target.closest?.(
+                    space
+                        ? 'input, select, textarea, button, a, summary, [contenteditable="true"], [role="button"], [role="switch"], [role="tab"], [role="radio"], [role="slider"]'
+                        : 'input, select, textarea, [contenteditable="true"]',
+                )
+            ) {
+                return;
+            }
+            event.preventDefault();
+            if (space) {
+                if (!event.repeat) this.toggleAudio();
+            } else {
+                this.seekAudioBy(seek);
+            }
+        },
+        seekAudioBy(seconds) {
+            const audio = this.$refs.audioElement;
+            if (!audio || !Number.isFinite(audio.duration)) return;
+            const next = Math.min(audio.duration, Math.max(0, audio.currentTime + seconds));
+            audio.currentTime = next;
+            this.audioCurrentTime = next;
+        },
+        toggleVerseButtons() {
+            this.showVerseButtons = !this.showVerseButtons;
+            try {
+                localStorage.setItem('showVerseButtons', String(this.showVerseButtons));
+            } catch {
+                // the choice holds for this visit
+            }
+        },
+        // Verse buttons: go to the start of that verse; a paused recording
+        // stays paused there, a playing one plays on from it
+        goToVerse(section) {
+            const audio = this.$refs.audioElement;
+            if (!audio) return;
+            const end = Number.isFinite(audio.duration) ? audio.duration : Infinity;
+            if (!(section.start < end)) return;
+            audio.currentTime = section.start;
+            this.audioCurrentTime = section.start;
+            this.syncTime = section.start;
+        },
         onSongNavigationKeyup(event) {
             const direction =
                 event.key === 'ArrowLeft'
@@ -2300,6 +2607,39 @@ export default {
             ) {
                 this.stopSongNavigationHold();
             }
+        },
+        // A tap goes one hymn (the click); holding the button for 0.4 s
+        // runs through the hymns faster and faster, like holding ← / →
+        onNavigationPointerDown(direction, event) {
+            if (event.button !== 0 || event.currentTarget.disabled) return;
+            this.onNavigationPointerEnd();
+            this.navigationHeld = false;
+            try {
+                // Keeps the press while the finger drifts off the button
+                event.currentTarget.setPointerCapture(event.pointerId);
+            } catch {
+                // no active pointer to capture: the hold still works
+            }
+            this.navigationPressTimer = window.setTimeout(() => {
+                this.navigationPressTimer = 0;
+                this.navigationHeld = true;
+                this.startSongNavigationHold(direction);
+            }, 400);
+        },
+        onNavigationPointerEnd() {
+            if (this.navigationPressTimer) {
+                window.clearTimeout(this.navigationPressTimer);
+                this.navigationPressTimer = 0;
+            }
+            if (this.navigationHeld) this.stopSongNavigationHold();
+        },
+        onNavigationClick(songId) {
+            // The click that ends a hold: the hold already moved
+            if (this.navigationHeld) {
+                this.navigationHeld = false;
+                return;
+            }
+            this.goTo(songId);
         },
         startSongNavigationHold(direction) {
             this.stopSongNavigationHold();
@@ -3063,7 +3403,65 @@ body.light .zone{color:rgba(46,32,13,.72)}
                 this.$nextTick(() => this.$refs.volumeSlider?.focus());
             }
         },
+        toggleAudioMenu() {
+            this.audioMenuOpen = !this.audioMenuOpen;
+            if (this.audioMenuOpen) {
+                this.volumeControlOpen = false;
+                this.$nextTick(() => this.$refs.audioMenuFirst?.focus());
+            }
+        },
+        closeAudioMenu() {
+            this.audioMenuOpen = false;
+            this.$refs.audioMenu?.querySelector('.song-audio__more-toggle')?.focus();
+        },
+        // Every speed goes through here: a finite number, two decimals,
+        // inside the range (browsers throw on extreme playbackRate values)
+        setAudioRate(rate) {
+            const value = cleanAudioRate(rate);
+            if (value === null) return;
+            this.audioRate = value;
+            const audio = this.$refs.audioElement;
+            if (audio) audio.playbackRate = value;
+            try {
+                localStorage.setItem('audioRate', String(value));
+            } catch {
+                // private mode or full storage: the speed holds for this visit
+            }
+        },
+        // Typed speed: "0,85", "0.85", "1,1×" or "85%". Anything else keeps
+        // the current speed; the field always shows the speed in use.
+        commitRateInput(event) {
+            const input = event.target;
+            const text = String(input.value || '')
+                .trim()
+                .replace(/\s+/g, '')
+                .replace(',', '.')
+                .replace(/[×xX]$/, '');
+            let rate = NaN;
+            if (/^\d{1,3}%$/.test(text)) {
+                rate = Number(text.slice(0, -1)) / 100;
+            } else if (/^\d{0,2}(\.\d{1,2})?$/.test(text) && /\d/.test(text)) {
+                rate = Number(text);
+            }
+            if (Number.isFinite(rate) && rate > 0) this.setAudioRate(rate);
+            input.value = this.formatRate(this.audioRate);
+            if (event.type === 'keydown') input.select();
+        },
+        // 0.05 steps, kept exact (no 0.8500000001)
+        stepAudioRate(direction) {
+            const next = Math.round((this.audioRate + direction * 0.05) * 100) / 100;
+            this.setAudioRate(Math.min(this.audioRateMax, Math.max(this.audioRateMin, next)));
+        },
+        formatRate(rate) {
+            return `${String(Math.round(Number(rate) * 100) / 100).replace('.', ',')}×`;
+        },
         onDocumentPointerDown(event) {
+            if (
+                this.audioMenuOpen &&
+                !this.$refs.audioMenu?.contains(event.target)
+            ) {
+                this.audioMenuOpen = false;
+            }
             if (
                 this.volumeControlOpen &&
                 !this.$refs.volumeControl?.contains(event.target)
@@ -3091,6 +3489,7 @@ body.light .zone{color:rgba(46,32,13,.72)}
                 ? audio.duration
                 : 0;
             audio.volume = this.audioVolume;
+            audio.playbackRate = this.audioRate;
         },
         syncAudioTime(event) {
             this.audioCurrentTime = event.currentTarget.currentTime || 0;
@@ -3343,6 +3742,7 @@ body.light .zone{color:rgba(46,32,13,.72)}
             const audio = this.$refs.audioElement;
             if (audio && !audio.paused) audio.pause();
             this.volumeControlOpen = false;
+            this.audioMenuOpen = false;
             this.audioPlaying = false;
             this.audioCurrentTime = 0;
             this.audioDuration = 0;
@@ -3364,7 +3764,16 @@ body.light .zone{color:rgba(46,32,13,.72)}
                 this.audioVersions[type]?.[this.song.songId],
             );
         },
-        onAudioEnded() {
+        onAudioEnded(event) {
+            if (this.audioLoop) {
+                // Repeat from the first verse: the intro plays only the first time
+                const audio = event?.currentTarget || this.$refs.audioElement;
+                audio.currentTime = this.repeatStart;
+                audio.play().catch(() => {
+                    this.audioPlaying = false;
+                });
+                return;
+            }
             this.audioPlaying = false;
             this.applyPendingAudioVersions();
         },
@@ -3628,7 +4037,7 @@ body.light .zone{color:rgba(46,32,13,.72)}
         gap: 0;
         padding: 5px;
         box-sizing: border-box;
-        border: 1px solid var(--app-border);
+        border: 1px solid var(--app-border-control);
         border-radius: 11px;
         color: var(--app-text);
         background: var(--app-surface-soft);
@@ -3683,14 +4092,14 @@ body.light .zone{color:rgba(46,32,13,.72)}
 
     &__play {
         display: inline-flex;
-        min-width: 112px;
-        height: 50px;
+        width: 52px;
+        height: 52px;
+        flex: 0 0 auto;
         align-items: center;
         justify-content: center;
-        gap: 8px;
-        padding: 0 14px;
+        padding: 0;
         border: 0;
-        border-radius: 12px;
+        border-radius: 50%;
         color: #2b2114;
         background: var(--app-accent);
         box-shadow: 0 5px 14px rgba(82, 58, 19, 0.24);
@@ -3698,10 +4107,6 @@ body.light .zone{color:rgba(46,32,13,.72)}
         font-weight: 800;
         cursor: pointer;
         transition: transform 0.18s ease, box-shadow 0.18s ease;
-
-        span:first-child {
-            font-size: 13px;
-        }
 
         &:hover {
             transform: translateY(-1px) scale(1.03);
@@ -3778,7 +4183,7 @@ body.light .zone{color:rgba(46,32,13,.72)}
         height: 42px;
         padding: 0;
         place-items: center;
-        border: 1px solid var(--app-border);
+        border: 1px solid var(--app-border-control);
         border-radius: 11px;
         color: var(--app-muted);
         background: var(--app-surface-soft);
@@ -3826,7 +4231,7 @@ body.light .zone{color:rgba(46,32,13,.72)}
         height: 42px;
         padding: 0;
         place-items: center;
-        border: 1px solid var(--app-border);
+        border: 1px solid var(--app-border-control);
         border-radius: 11px;
         color: var(--app-muted);
         background: var(--app-surface-soft);
@@ -3841,6 +4246,240 @@ body.light .zone{color:rgba(46,32,13,.72)}
             cursor: not-allowed;
             opacity: 0.5;
         }
+    }
+
+    &__play-icon {
+        width: 24px;
+        height: 24px;
+        fill: currentColor;
+    }
+
+    &__more {
+        position: relative;
+        flex: 0 0 auto;
+        align-self: center;
+        transform: translateY(-3px);
+    }
+
+    &__more-toggle {
+        display: grid;
+        width: 42px;
+        height: 42px;
+        padding: 0;
+        place-items: center;
+        border: 1px solid var(--app-border-control);
+        border-radius: 11px;
+        color: var(--app-muted);
+        background: var(--app-surface-soft);
+        cursor: pointer;
+
+        &:hover:not(:disabled),
+        &[aria-expanded='true'] {
+            color: var(--app-text);
+            background: var(--app-hover);
+        }
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+
+        .song-ui-icon {
+            width: 20px;
+            height: 20px;
+            fill: currentColor;
+            stroke: none;
+        }
+    }
+
+    &__menu {
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 0;
+        z-index: 30;
+        display: grid;
+        width: 232px;
+        gap: 2px;
+        padding: 6px;
+        box-sizing: border-box;
+        border: 1px solid var(--app-border);
+        border-radius: 14px;
+        background: var(--app-surface);
+        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.22);
+    }
+
+    &__menu-item {
+        display: flex;
+        width: 100%;
+        min-height: 42px;
+        align-items: center;
+        gap: 10px;
+        padding: 0 10px;
+        box-sizing: border-box;
+        border: 0;
+        border-radius: 10px;
+        color: var(--app-text);
+        background: transparent;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        text-align: left;
+        text-decoration: none;
+        cursor: pointer;
+
+        &:hover,
+        &:focus-visible {
+            background: var(--app-hover);
+        }
+
+        .song-ui-icon {
+            width: 20px;
+            height: 20px;
+            flex: 0 0 20px;
+            color: var(--app-muted);
+        }
+
+        > span:not(.song-audio__switch) {
+            flex: 1;
+        }
+    }
+
+    &__speed-row {
+        cursor: default;
+
+        &:hover {
+            background: transparent;
+        }
+    }
+
+    &__stepper {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 2px;
+        border: 1px solid var(--app-border-control);
+        border-radius: 10px;
+        background: var(--app-surface-soft);
+
+        button {
+            width: 30px;
+            height: 30px;
+            padding: 0;
+            border: 0;
+            border-radius: 8px;
+            color: var(--app-text);
+            background: transparent;
+            font: inherit;
+            font-size: 17px;
+            font-weight: 700;
+            line-height: 1;
+            cursor: pointer;
+
+            &:hover:not(:disabled) {
+                background: var(--app-hover);
+            }
+
+            &:disabled {
+                opacity: 0.35;
+                cursor: default;
+            }
+        }
+
+        .song-audio__rate {
+            width: 52px;
+            height: 30px;
+            padding: 0;
+            border: 0;
+            border-radius: 8px;
+            color: var(--app-text);
+            background: transparent;
+            font: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            text-align: center;
+            cursor: text;
+
+            &:hover,
+            &:focus {
+                background: var(--app-surface);
+            }
+        }
+    }
+
+    &__switch {
+        position: relative;
+        width: 34px;
+        height: 20px;
+        flex: 0 0 34px;
+        border-radius: 999px;
+        background: var(--app-border);
+        transition: background 0.15s ease;
+
+        &::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #fff;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+            transition: transform 0.15s ease;
+        }
+    }
+
+    [aria-checked='true'] > &__switch {
+        background: var(--app-accent);
+
+        &::after {
+            transform: translateX(14px);
+        }
+    }
+
+    &__verses {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 5px;
+    }
+
+    &__verses-label {
+        margin-right: 3px;
+        color: var(--app-muted);
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    &__verse {
+        min-width: 32px;
+        height: 30px;
+        padding: 0 8px;
+        border: 1px solid var(--app-border-control);
+        border-radius: 8px;
+        color: var(--app-text);
+        background: var(--app-surface-soft);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+
+        &:hover {
+            background: var(--app-hover);
+        }
+
+        &.is-current {
+            border-color: var(--app-accent);
+            color: #2b2114;
+            background: var(--app-accent);
+        }
+    }
+
+    // Lift the panel so its menu covers the lyrics panel below
+    &.is-menu-open {
+        z-index: 40;
     }
 
     &--empty {
@@ -4162,6 +4801,11 @@ body.light .zone{color:rgba(46,32,13,.72)}
     }
 
     &__navigation {
+        // Holding it on a phone runs through hymns: no text selection,
+        // no long-press menu
+        -webkit-touch-callout: none;
+        user-select: none;
+        touch-action: manipulation;
         display: inline-flex;
         width: 100%;
         min-width: 0;
@@ -4318,6 +4962,7 @@ body.light .zone{color:rgba(46,32,13,.72)}
 }
 
 .song-audio.song-panel {
+    position: relative;
     width: 100%;
     margin: 0;
     box-sizing: border-box;
@@ -4900,11 +5545,85 @@ body.light .zone{color:rgba(46,32,13,.72)}
     padding: 1px 4px;
     border-radius: 6px;
     background: var(--app-accent);
-    color: #fff;
+    color: #2b2114;
     font-family: Georgia, 'Times New Roman', serif;
     font-size: 10px;
     font-weight: 700;
     line-height: 1.3;
+}
+
+// Seek bar in the player and the mini player: played part in the accent,
+// the rest a warm grey from the palette (Chrome would otherwise draw the
+// rest near-black next to a light accent colour)
+.song-seek {
+    --seek-track: color-mix(in srgb, var(--app-muted) 32%, var(--app-surface));
+    // Thin gold on a light panel needs a darker edge to stand out (Radix:
+    // step 9 is for solid areas); the dark theme's gold is bright enough
+    --seek-thumb-edge: #8f5f1c;
+
+    height: 18px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+
+    &::-webkit-slider-runnable-track {
+        height: 6px;
+        border-radius: 999px;
+        background: linear-gradient(
+            to right,
+            var(--app-accent) var(--progress, 0%),
+            var(--seek-track) var(--progress, 0%)
+        );
+    }
+
+    &::-moz-range-track {
+        height: 6px;
+        border-radius: 999px;
+        background: var(--seek-track);
+    }
+
+    &::-moz-range-progress {
+        height: 6px;
+        border-radius: 999px;
+        background: var(--app-accent);
+    }
+
+    &::-webkit-slider-thumb {
+        width: 16px;
+        height: 16px;
+        margin-top: -5px;
+        border: 2px solid var(--seek-thumb-edge);
+        border-radius: 50%;
+        background: var(--app-accent);
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+        -webkit-appearance: none;
+    }
+
+    &::-moz-range-thumb {
+        width: 12px;
+        height: 12px;
+        border: 2px solid var(--seek-thumb-edge);
+        border-radius: 50%;
+        background: var(--app-accent);
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+
+    &:focus-visible {
+        outline: 3px solid var(--app-focus);
+        outline-offset: 3px;
+        border-radius: 999px;
+    }
+
+    &:disabled {
+        cursor: not-allowed;
+        opacity: 0.6;
+    }
+}
+
+:root[data-theme='dark'] .song-seek {
+    --seek-thumb-edge: var(--app-surface);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5158,10 +5877,8 @@ body.light .zone{color:rgba(46,32,13,.72)}
         }
 
         &__play {
-            min-width: 104px;
-            width: auto;
-            height: 42px;
-            padding: 0 12px;
+            width: 46px;
+            height: 46px;
         }
     }
 
@@ -5369,16 +6086,23 @@ body.light .zone{color:rgba(46,32,13,.72)}
 
         &__controls {
             display: grid;
-            grid-template-columns: auto minmax(64px, 1fr) 36px;
+            grid-template-columns: auto minmax(64px, 1fr) 36px 36px;
             align-items: center;
             gap: 6px;
         }
 
         &__play {
-            min-width: 90px;
+            width: 44px;
+            height: 44px;
+        }
+
+        &__more {
+            transform: none;
+        }
+
+        &__more-toggle {
+            width: 36px;
             height: 42px;
-            padding: 0 10px;
-            gap: 6px;
         }
 
         &__timeline {
