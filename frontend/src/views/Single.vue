@@ -2087,6 +2087,18 @@ export default {
             }
             if (types.length === 0) this.resetAudioState();
         },
+        // The selected recording's new timings have arrived: a waiting
+        // repeat may go on
+        syncFileVersions(versions) {
+            const waiting = this.repeatAfterReload;
+            if (waiting?.sync && versions[waiting.type] === waiting.expected) {
+                waiting.sync = false;
+                this.finishRepeatAfterReload();
+            }
+        },
+        audioLoop(on) {
+            if (!on) this.cancelRepeatAfterReload();
+        },
         selectedAudioType() {
             this.applyPendingAudioVersions();
             this.onAudioVersionChange();
@@ -2235,6 +2247,7 @@ export default {
             window.cancelAnimationFrame(this.slideValidationFrame);
         }
         this.onNavigationPointerEnd();
+        this.cancelRepeatAfterReload();
         this.stopSongNavigationHold();
         this.stopSlideshowSettingsDrag();
         this.closePresenterWindow();
@@ -3774,7 +3787,7 @@ body.light .zone{color:rgba(46,32,13,.72)}
             if (audio && !audio.paused) audio.pause();
             this.volumeControlOpen = false;
             this.audioMenuOpen = false;
-            this.repeatAfterReload = null;
+            this.cancelRepeatAfterReload();
             this.audioPlaying = false;
             this.audioCurrentTime = 0;
             this.audioDuration = 0;
@@ -3808,21 +3821,30 @@ body.light .zone{color:rgba(46,32,13,.72)}
                 }
                 const urlBefore = this.selectedAudioUrl;
                 this.applyPendingAudioVersions();
-                // Not reactive, so the same object comes back for the check below
+                const type = this.selectedAudioType;
+                const songId = this.song?.songId || '';
+                // The version the selected recording's timing file must reach
+                // (same form as loadSyncFiles); other recordings don't matter
+                const expected = `${this.audioVersions[type]?.[songId] ?? ''}.${String(this.syncVersions[type]?.[songId] ?? '')}`;
+                // Not reactive, so the watcher and the timer see this object
                 const waiting = markRaw({
                     audio: this.selectedAudioUrl !== urlBefore,
-                    sync: true,
+                    sync: this.syncFileVersions[type] !== expected,
+                    type,
+                    expected,
+                    fallback: false,
+                    timer: 0,
                 });
+                // A file that never arrives: repeat from the start after 8 s
+                waiting.timer = window.setTimeout(() => {
+                    if (this.repeatAfterReload !== waiting) return;
+                    waiting.audio = false;
+                    waiting.sync = false;
+                    waiting.fallback = true;
+                    this.finishRepeatAfterReload();
+                }, 8000);
                 this.repeatAfterReload = waiting;
-                this.$nextTick()
-                    .then(() => this.loadSyncFiles())
-                    .catch(() => {})
-                    .then(() => {
-                        // Ignore if the recording changed or stopped meanwhile
-                        if (this.repeatAfterReload !== waiting) return;
-                        waiting.sync = false;
-                        this.finishRepeatAfterReload();
-                    });
+                this.finishRepeatAfterReload();
                 return;
             }
             this.audioPlaying = false;
@@ -3831,9 +3853,24 @@ body.light .zone{color:rgba(46,32,13,.72)}
         finishRepeatAfterReload() {
             const waiting = this.repeatAfterReload;
             if (!waiting || waiting.audio || waiting.sync) return;
-            this.repeatAfterReload = null;
+            this.cancelRepeatAfterReload();
+            if (!this.audioLoop) return;
+            const audio = this.$refs.audioElement;
+            if (waiting.fallback) {
+                if (!audio) return;
+                audio.currentTime = 0;
+                audio.play().catch(() => {
+                    this.audioPlaying = false;
+                });
+                return;
+            }
             // repeatStart is 0 if the new timings do not fit the lyrics
-            this.restartForRepeat(this.$refs.audioElement);
+            this.restartForRepeat(audio);
+        },
+        cancelRepeatAfterReload() {
+            const waiting = this.repeatAfterReload;
+            if (waiting?.timer) window.clearTimeout(waiting.timer);
+            this.repeatAfterReload = null;
         },
         restartForRepeat(audio) {
             if (!audio) return;
