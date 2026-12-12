@@ -100,6 +100,21 @@ test('drops lines and words that do not fit the current text', () => {
     ]);
 });
 
+test('keeps whole verse numbers, drops odd ones', () => {
+    const sync = normalizeLyricSync(file, blocks);
+    assert.deepEqual(sync.sections.map(section => section.verse), [null, 1, 2]);
+    const odd = normalizeLyricSync(
+        {
+            ...file,
+            sections: file.sections.map((section, index) =>
+                index === 1 ? { ...section, verse: '1' } : index === 2 ? { ...section, verse: 1.5 } : section,
+            ),
+        },
+        blocks,
+    );
+    assert.deepEqual(odd.sections.map(section => section.verse), [null, null, null]);
+});
+
 test('rejects unknown or empty files', () => {
     assert.equal(normalizeLyricSync(null, blocks), null);
     assert.equal(normalizeLyricSync({ v: 2, sections: [] }, blocks), null);

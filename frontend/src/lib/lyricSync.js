@@ -53,6 +53,11 @@ export function normalizeLyricSync(data, blocks) {
             name: String(section.name || ''),
             start: section.start,
             end: section.end,
+            // Verse number for the verse buttons: a whole number 1-99, else null
+            verse:
+                Number.isInteger(section.verse) && section.verse >= 1 && section.verse <= 99
+                    ? section.verse
+                    : null,
             rawBars: section.bars,
             lines: (Array.isArray(section.lines) ? section.lines : [])
                 .filter(

@@ -1,9 +1,9 @@
 {
-  "sha": "b120abe518a81047e858749e6069cda3c095ce24",
-  "shortSha": "b120abe",
-  "branch": "feature/search-browse-collapsed",
-  "message": "Merge v2 (versioned sync URLs, #27/#28) into feature/search-browse-collapsed",
-  "date": "2026-12-01T18:52:43+02:00",
+  "sha": "4ac8147a56701fb067df6b2acd56ba493c56c487",
+  "shortSha": "4ac8147",
+  "branch": "feature/player-menu",
+  "message": "Address review round 3: wait only for the selected recording, cancel on repeat off",
+  "date": "2026-12-12T22:30:10+02:00",
   "dirty": false,
-  "builtAt": "2026-12-01T16:52:45.046Z"
+  "builtAt": "2026-12-12T20:30:11.872Z"
 }
