@@ -1,9 +1,9 @@
 {
-  "sha": "c41172a9c6a835d8d39827b567eb54c093de21dd",
-  "shortSha": "c41172a",
+  "sha": "ad5542ead4b3564fbb6c9bbd89229345419a0e98",
+  "shortSha": "ad5542e",
   "branch": "feature/player-menu",
-  "message": "Player: icon play button, ⋮ menu (download, speed, repeat), verse buttons, shortcuts",
-  "date": "2026-12-12T22:12:46+02:00",
+  "message": "Address review: repeat applies data updates, validated sync only, hold click",
+  "date": "2026-12-12T22:19:55+02:00",
   "dirty": false,
-  "builtAt": "2026-12-12T20:12:48.485Z"
+  "builtAt": "2026-12-12T20:19:56.577Z"
 }
