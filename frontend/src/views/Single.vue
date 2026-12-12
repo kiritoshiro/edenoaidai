@@ -1285,6 +1285,7 @@
 </template>
 
 <script>
+import { markRaw } from 'vue';
 import { getTrackTypes } from '../db';
 import { config } from '../lib/config';
 import { audioVersionsByType, syncVersionsByType } from '../lib/dataRows';
@@ -1514,7 +1515,8 @@ export default {
             // Off unless turned on in the ⋮ menu; remembered on this device
             showVerseButtons: storedVerseButtons(),
             audioLoop: false,
-            repeatAfterReload: false,
+            // { audio, sync }: what a repeat still waits for after an update
+            repeatAfterReload: null,
             trackLabels: {},
             fontSize: initialLyricsFontSize(),
             slideshowOpen: false,
@@ -1633,26 +1635,26 @@ export default {
         },
         // The verses of a sing-along recording, from its timing file:
         // whole verse numbers 1-99 with a usable start, once each, in order
+        // The selected recording's timings, checked against the lyrics (the
+        // same check as the sing-along badge), whether or not the
+        // "Sinchronizuoti" switch is on; null when there are none
+        selectedSync() {
+            return normalizeLyricSync(
+                this.syncFiles[this.selectedAudioType],
+                this.readingBlocks,
+            );
+        },
+        // Verse buttons: verses whose lines still match the lyrics, with a
+        // usable start, once each, in order
         verseSections() {
-            // Only files that still match the lyrics (the same check as the
-            // sing-along badge); a stale file falls back to no verse buttons
-            if (!this.syncTypes.includes(this.selectedAudioType)) return [];
-            const sections = this.syncFiles[this.selectedAudioType]?.sections;
-            if (!Array.isArray(sections)) return [];
             const seen = new Set();
-            return sections
-                .map(section => ({
-                    verse: Number(section?.verse),
-                    start: Number(section?.start),
-                    end: Number(section?.end),
-                }))
-                .filter(({ verse, start }) => {
-                    if (!Number.isInteger(verse) || verse < 1 || verse > 99) return false;
-                    if (!Number.isFinite(start) || start < 0 || seen.has(verse)) return false;
+            return (this.selectedSync?.sections || [])
+                .filter(({ verse, start, lines }) => {
+                    if (!verse || !lines.length || start < 0 || seen.has(verse)) return false;
                     seen.add(verse);
                     return true;
                 })
-                .sort((a, b) => a.start - b.start);
+                .map(({ verse, start, end }) => ({ verse, start, end }));
         },
         // The verse playing now (none during the intro)
         currentVerse() {
@@ -1666,10 +1668,7 @@ export default {
         // Where "Kartoti" restarts: the first sung section of a sing-along
         // recording (after the intro), else the beginning
         repeatStart() {
-            if (!this.syncTypes.includes(this.selectedAudioType)) return 0;
-            const sections = this.syncFiles[this.selectedAudioType]?.sections;
-            if (!Array.isArray(sections)) return 0;
-            const start = Number(sections.find(section => section?.lines?.length)?.start);
+            const start = this.selectedSync?.sections.find(section => section.lines.length)?.start;
             return Number.isFinite(start) && start > 0 && start < this.audioDuration ? start : 0;
         },
         syncFilesKey() {
@@ -3519,8 +3518,8 @@ body.light .zone{color:rgba(46,32,13,.72)}
             audio.volume = this.audioVolume;
             audio.playbackRate = this.audioRate;
             if (this.repeatAfterReload && event?.type === 'loadedmetadata') {
-                this.repeatAfterReload = false;
-                this.restartForRepeat(audio);
+                this.repeatAfterReload.audio = false;
+                this.finishRepeatAfterReload();
             }
         },
         syncAudioTime(event) {
@@ -3775,7 +3774,7 @@ body.light .zone{color:rgba(46,32,13,.72)}
             if (audio && !audio.paused) audio.pause();
             this.volumeControlOpen = false;
             this.audioMenuOpen = false;
-            this.repeatAfterReload = false;
+            this.repeatAfterReload = null;
             this.audioPlaying = false;
             this.audioCurrentTime = 0;
             this.audioDuration = 0;
@@ -3800,20 +3799,41 @@ body.light .zone{color:rgba(46,32,13,.72)}
         onAudioEnded(event) {
             if (this.audioLoop) {
                 // Repeat from the first verse: the intro plays only the first
-                // time. An update that arrived meanwhile is applied here; if it
-                // replaced this recording, it repeats once the new file loads.
+                // time. An update that arrived meanwhile is applied here, and
+                // the repeat waits for the new file and its new timings.
                 const audio = event?.currentTarget || this.$refs.audioElement;
-                const urlBefore = this.selectedAudioUrl;
-                this.applyPendingAudioVersions();
-                if (this.selectedAudioUrl !== urlBefore) {
-                    this.repeatAfterReload = true;
+                if (!this.pendingAudioVersions) {
+                    this.restartForRepeat(audio);
                     return;
                 }
-                this.restartForRepeat(audio);
+                const urlBefore = this.selectedAudioUrl;
+                this.applyPendingAudioVersions();
+                // Not reactive, so the same object comes back for the check below
+                const waiting = markRaw({
+                    audio: this.selectedAudioUrl !== urlBefore,
+                    sync: true,
+                });
+                this.repeatAfterReload = waiting;
+                this.$nextTick()
+                    .then(() => this.loadSyncFiles())
+                    .catch(() => {})
+                    .then(() => {
+                        // Ignore if the recording changed or stopped meanwhile
+                        if (this.repeatAfterReload !== waiting) return;
+                        waiting.sync = false;
+                        this.finishRepeatAfterReload();
+                    });
                 return;
             }
             this.audioPlaying = false;
             this.applyPendingAudioVersions();
+        },
+        finishRepeatAfterReload() {
+            const waiting = this.repeatAfterReload;
+            if (!waiting || waiting.audio || waiting.sync) return;
+            this.repeatAfterReload = null;
+            // repeatStart is 0 if the new timings do not fit the lyrics
+            this.restartForRepeat(this.$refs.audioElement);
         },
         restartForRepeat(audio) {
             if (!audio) return;
