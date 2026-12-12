@@ -307,7 +307,7 @@
                             class="song-audio__more-toggle"
                             :disabled="!audioTypes.length"
                             :aria-expanded="audioMenuOpen"
-                            aria-haspopup="true"
+                            aria-haspopup="dialog"
                             aria-label="Daugiau įrašo nustatymų"
                             title="Daugiau"
                             @click="toggleAudioMenu"
@@ -318,12 +318,14 @@
                                 <circle cx="12" cy="18.5" r="1.6" />
                             </svg>
                         </button>
-                        <div v-if="audioMenuOpen" class="song-audio__menu" role="group" aria-label="Įrašo nustatymai">
+                        <div v-if="audioMenuOpen" class="song-audio__menu" role="dialog" aria-label="Įrašo nustatymai">
                             <a
                                 ref="audioMenuFirst"
                                 class="song-audio__menu-item"
                                 :href="selectedAudioUrl"
                                 :download="audioDownloadName"
+                                :target="audioSameOrigin ? undefined : '_blank'"
+                                :rel="audioSameOrigin ? undefined : 'noopener'"
                                 @click="audioMenuOpen = false"
                             >
                                 <svg class="song-ui-icon" aria-hidden="true" viewBox="0 0 24 24">
@@ -455,7 +457,10 @@
                     :aria-label="audioPlaying ? 'Pristabdyti įrašą' : 'Paleisti įrašą'"
                     @click="toggleAudio"
                 >
-                    {{ audioPlaying ? '❚❚' : '▶' }}
+                    <svg class="song-audio__play-icon" aria-hidden="true" viewBox="0 0 24 24">
+                        <path v-if="audioPlaying" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />
+                        <path v-else d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5A.8.8 0 0 0 8 5.2Z" />
+                    </svg>
                 </button>
                 <div class="song-mini-player__info">
                     <strong>{{ song.songId }} · {{ currentSectionName || song.title }}</strong>
@@ -1509,6 +1514,7 @@ export default {
             // Off unless turned on in the ⋮ menu; remembered on this device
             showVerseButtons: storedVerseButtons(),
             audioLoop: false,
+            repeatAfterReload: false,
             trackLabels: {},
             fontSize: initialLyricsFontSize(),
             slideshowOpen: false,
@@ -1581,6 +1587,15 @@ export default {
                 (this.fontSize / defaultSize) * 100,
             );
         },
+        // Browsers honour download="name" only on the page's own origin; a
+        // recording served elsewhere (VITE_AUDIO_BASE) opens in a new tab
+        audioSameOrigin() {
+            try {
+                return new URL(this.selectedAudioUrl, window.location.href).origin === window.location.origin;
+            } catch {
+                return false;
+            }
+        },
         // "14 Giesmės pavadinimas (Pianinas).mp3"
         // The title and label come from the database: keep only what is
         // safe in a file name on every system (no path or reserved
@@ -1619,6 +1634,9 @@ export default {
         // The verses of a sing-along recording, from its timing file:
         // whole verse numbers 1-99 with a usable start, once each, in order
         verseSections() {
+            // Only files that still match the lyrics (the same check as the
+            // sing-along badge); a stale file falls back to no verse buttons
+            if (!this.syncTypes.includes(this.selectedAudioType)) return [];
             const sections = this.syncFiles[this.selectedAudioType]?.sections;
             if (!Array.isArray(sections)) return [];
             const seen = new Set();
@@ -1648,6 +1666,7 @@ export default {
         // Where "Kartoti" restarts: the first sung section of a sing-along
         // recording (after the intro), else the beginning
         repeatStart() {
+            if (!this.syncTypes.includes(this.selectedAudioType)) return 0;
             const sections = this.syncFiles[this.selectedAudioType]?.sections;
             if (!Array.isArray(sections)) return 0;
             const start = Number(sections.find(section => section?.lines?.length)?.start);
@@ -2156,6 +2175,7 @@ export default {
         document.addEventListener('pointerdown', this.onDocumentPointerDown);
         document.addEventListener('fullscreenchange', this.onFullscreenChange);
         window.addEventListener('blur', this.stopSongNavigationHold);
+        window.addEventListener('blur', this.onNavigationPointerEnd);
         window.addEventListener('resize', this.scheduleSlideFit);
         window.addEventListener('resize', this.scheduleHeadingFit);
         window.addEventListener('resize', this.updatePhoneViewport);
@@ -2205,6 +2225,7 @@ export default {
         document.removeEventListener('pointerdown', this.onDocumentPointerDown);
         document.removeEventListener('fullscreenchange', this.onFullscreenChange);
         window.removeEventListener('blur', this.stopSongNavigationHold);
+        window.removeEventListener('blur', this.onNavigationPointerEnd);
         window.removeEventListener('resize', this.scheduleSlideFit);
         window.removeEventListener('resize', this.scheduleHeadingFit);
         window.removeEventListener('resize', this.updatePhoneViewport);
@@ -2631,7 +2652,14 @@ export default {
                 window.clearTimeout(this.navigationPressTimer);
                 this.navigationPressTimer = 0;
             }
-            if (this.navigationHeld) this.stopSongNavigationHold();
+            if (!this.navigationHeld) return;
+            this.stopSongNavigationHold();
+            // Swallow only the click of this press (it comes right after
+            // pointerup); with no click (cancel, button disabled at the end
+            // of the list) the flag must not eat a later keyboard press
+            window.setTimeout(() => {
+                this.navigationHeld = false;
+            }, 0);
         },
         onNavigationClick(songId) {
             // The click that ends a hold: the hold already moved
@@ -3490,6 +3518,10 @@ body.light .zone{color:rgba(46,32,13,.72)}
                 : 0;
             audio.volume = this.audioVolume;
             audio.playbackRate = this.audioRate;
+            if (this.repeatAfterReload && event?.type === 'loadedmetadata') {
+                this.repeatAfterReload = false;
+                this.restartForRepeat(audio);
+            }
         },
         syncAudioTime(event) {
             this.audioCurrentTime = event.currentTarget.currentTime || 0;
@@ -3743,6 +3775,7 @@ body.light .zone{color:rgba(46,32,13,.72)}
             if (audio && !audio.paused) audio.pause();
             this.volumeControlOpen = false;
             this.audioMenuOpen = false;
+            this.repeatAfterReload = false;
             this.audioPlaying = false;
             this.audioCurrentTime = 0;
             this.audioDuration = 0;
@@ -3766,16 +3799,28 @@ body.light .zone{color:rgba(46,32,13,.72)}
         },
         onAudioEnded(event) {
             if (this.audioLoop) {
-                // Repeat from the first verse: the intro plays only the first time
+                // Repeat from the first verse: the intro plays only the first
+                // time. An update that arrived meanwhile is applied here; if it
+                // replaced this recording, it repeats once the new file loads.
                 const audio = event?.currentTarget || this.$refs.audioElement;
-                audio.currentTime = this.repeatStart;
-                audio.play().catch(() => {
-                    this.audioPlaying = false;
-                });
+                const urlBefore = this.selectedAudioUrl;
+                this.applyPendingAudioVersions();
+                if (this.selectedAudioUrl !== urlBefore) {
+                    this.repeatAfterReload = true;
+                    return;
+                }
+                this.restartForRepeat(audio);
                 return;
             }
             this.audioPlaying = false;
             this.applyPendingAudioVersions();
+        },
+        restartForRepeat(audio) {
+            if (!audio) return;
+            audio.currentTime = this.repeatStart;
+            audio.play().catch(() => {
+                this.audioPlaying = false;
+            });
         },
         // A changed recording URL makes the element load the new file, so
         // it waits while the current one is playing or part-way through.
@@ -5347,14 +5392,22 @@ body.light .zone{color:rgba(46,32,13,.72)}
     -webkit-backdrop-filter: blur(14px);
 
     &__play {
+        display: grid;
         width: 40px;
         height: 40px;
+        padding: 0;
+        place-items: center;
         border: 0;
         border-radius: 50%;
         background: var(--app-accent);
-        color: #fff;
-        font-size: 15px;
+        color: #2b2114;
         cursor: pointer;
+
+        svg {
+            width: 20px;
+            height: 20px;
+            fill: currentColor;
+        }
     }
 
     &__info {
