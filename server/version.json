@@ -1,9 +1,9 @@
 {
-  "sha": "ad5542ead4b3564fbb6c9bbd89229345419a0e98",
-  "shortSha": "ad5542e",
+  "sha": "9f11bc1b7fbc304e41b6ef49c623a054fc57de34",
+  "shortSha": "9f11bc1",
   "branch": "feature/player-menu",
-  "message": "Address review: repeat applies data updates, validated sync only, hold click",
-  "date": "2026-12-12T22:19:55+02:00",
+  "message": "Address review round 2: repeat waits for new timings, validated verses",
+  "date": "2026-12-12T22:25:33+02:00",
   "dirty": false,
-  "builtAt": "2026-12-12T20:19:56.577Z"
+  "builtAt": "2026-12-12T20:25:35.559Z"
 }
