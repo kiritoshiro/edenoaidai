@@ -15,5 +15,10 @@ updates:
   directory: /
   schedule:
     interval: weekly
+  groups:
+    # CodeQL fails when its steps run different versions, so bump them together.
+    codeql:
+      patterns:
+      - github/codeql-action/*
   cooldown:
     default-days: 7
